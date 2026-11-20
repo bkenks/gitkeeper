@@ -1,10 +1,9 @@
 # 03-00-00 — release tags bump the highest local tag and survive a failed push
 
-> **Note:** forge links, the forge registry, per-repo schemes and the
-> placeholder remote have since been removed. The repo settings form no longer
-> has forge or scheme fields, and `origin` is whatever `git clone` set up. The
-> mentions of forges, upstreams and push URLs below describe that removed
-> behavior.
+Removed. gitkeeper no longer tags releases: the `v` key, the tag screen and the
+per-repo tag prefix and suffix are gone. Old config files may still hold
+`tagPrefix`/`tagSuffix` keys; they're ignored on load and dropped on the next
+save. This record is kept for history.
 
 ## Context
 

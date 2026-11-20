@@ -1,7 +1,6 @@
 package reposettings
 
 import (
-	"errors"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -32,8 +31,8 @@ func linkedConfig() config.Config {
 	return cfg
 }
 
-func newTestModel(cfg config.Config, tags []string) *Model {
-	m := New(cfg, "me/demo", tags, nil)
+func newTestModel(cfg config.Config) *Model {
+	m := New(cfg, "me/demo")
 	press(m, m.Init())
 	return m
 }
@@ -87,8 +86,8 @@ func TestInvalidPrefixBlocksSubmit(t *testing.T) {
 }
 
 func TestEscLeavesWithoutSaving(t *testing.T) {
-	m := newTestModel(linkedConfig(), nil)
-	formtest.Type(m, "v")
+	m := newTestModel(linkedConfig())
+	press(m, rightKey)
 
 	emitted := press(m, escKey)
 
@@ -97,26 +96,6 @@ func TestEscLeavesWithoutSaving(t *testing.T) {
 	}
 	if state, ok := emitted[0].(events.SetState); !ok || state.State != domain.StateMain {
 		t.Errorf("emitted %v, want SetState to the repo list", emitted[0])
-	}
-}
-
-func TestDescribeTagsPreviewsNextVersions(t *testing.T) {
-	cases := []struct {
-		prefix string
-		tags   []string
-		err    error
-		want   string
-	}{
-		{"v", []string{"v1.2.3", "v1.0.0"}, nil, "Latest v1.2.3. Next v1.2.4 / v1.3.0 / v2.0.0"},
-		{"v", []string{"1.2.3"}, nil, "No tags in this format yet. Next v0.0.1 / v0.1.0 / v1.0.0"},
-		{"", nil, errors.New("boom"), "Tags look like 1.2.3. Couldn't read this repo's tags: boom"},
-	}
-	for _, c := range cases {
-		m := New(config.Default(), "me/demo", c.tags, c.err)
-		m.link.TagPrefix = c.prefix
-		if got := m.describeTags(); got != c.want {
-			t.Errorf("describeTags = %q, want %q", got, c.want)
-		}
 	}
 }
 

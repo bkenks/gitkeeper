@@ -17,7 +17,6 @@ import (
 	"github.com/bkenks/gitkeeper/internal/events"
 	"github.com/bkenks/gitkeeper/internal/keybind"
 	"github.com/bkenks/gitkeeper/internal/repomgr"
-	"github.com/bkenks/gitkeeper/internal/semver"
 	"github.com/bkenks/gitkeeper/internal/styles"
 	"github.com/bkenks/gitkeeper/internal/ui/clonerepos"
 	"github.com/bkenks/gitkeeper/internal/ui/confirm"
@@ -27,7 +26,6 @@ import (
 	"github.com/bkenks/gitkeeper/internal/ui/reposettings"
 	"github.com/bkenks/gitkeeper/internal/ui/settings"
 	"github.com/bkenks/gitkeeper/internal/ui/splash"
-	"github.com/bkenks/gitkeeper/internal/ui/tagrelease"
 )
 
 const (
@@ -54,7 +52,6 @@ type ModelManager struct {
 	clonerepos    clonerepos.Model
 	settingsModel *settings.Model
 	repoSettings  *reposettings.Model
-	tagRelease    *tagrelease.Model
 	keybinds      *keybinds.Model
 	reposDir      *reposdir.Model
 
@@ -162,13 +159,6 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					cmds = append(cmds, m.repoSettings.Init())
 				}
 
-			case domain.StateTagRelease:
-				// m.tagRelease is built in the OpenTagRelease handler.
-				if m.tagRelease != nil {
-					m.active = m.tagRelease
-					cmds = append(cmds, m.tagRelease.Init())
-				}
-
 			case domain.StateKeybinds:
 				m.keybinds = keybinds.New(m.cfg, m.main.ReservedKeys())
 				m.active = m.keybinds
@@ -235,7 +225,7 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, commands.RunKeybindCmd(msg.Keybind, msg.Dir))
 
 		case events.OpenRepoSettings:
-			m.repoSettings = reposettings.New(m.cfg, msg.Key, msg.Tags, msg.TagsErr)
+			m.repoSettings = reposettings.New(m.cfg, msg.Key)
 			cmds = append(cmds, commands.SetState(domain.StateRepoSettings))
 
 		case events.RepoSettingsChanged:
@@ -247,19 +237,6 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}))
 			cmds = append(cmds, commands.RefreshReposCmd())
-
-		case events.OpenTagRelease:
-			link := m.cfg.Repos[msg.Key]
-			format := semver.Format{Prefix: link.TagPrefix, Suffix: link.TagSuffix}
-			m.tagRelease = tagrelease.New(msg.Key, msg.Dir, format, msg.Tags)
-			cmds = append(cmds, commands.SetState(domain.StateTagRelease))
-
-		case events.TagReleased:
-			if msg.Err != nil {
-				cmds = append(cmds, m.toastCmd(events.ToastError, msg.Err.Error()))
-			} else {
-				cmds = append(cmds, m.toastCmd(events.ToastInfo, "pushed "+msg.Tag))
-			}
 
 		case events.RepoDeleted:
 			if msg.Err != nil {

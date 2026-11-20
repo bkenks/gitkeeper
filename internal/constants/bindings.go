@@ -67,7 +67,6 @@ type repoListKeyMap struct {
 	Quit        key.Binding
 	PullAll     key.Binding
 	RepoConfig  key.Binding
-	TagRelease  key.Binding
 	ToggleStats key.Binding
 	CycleSort   key.Binding
 }
@@ -110,10 +109,6 @@ var RepoListKeyMap = repoListKeyMap{
 		key.WithKeys("3"),
 		key.WithHelp("3", "repo settings"),
 	),
-	TagRelease: key.NewBinding(
-		key.WithKeys("v"),
-		key.WithHelp("v", "tag version"),
-	),
 	ToggleStats: key.NewBinding(
 		key.WithKeys("t"),
 		key.WithHelp("t", "git stats"),
@@ -138,13 +133,12 @@ func (k repoListKeyMap) Commands() []RepoListCommand {
 	return []RepoListCommand{
 		{k.Settings, "settings", "open settings", true},
 		{k.Keybinds, "keybinds", "manage custom keybinds", true},
-		{k.RepoConfig, "repo settings", "edit repo's tag format", true},
+		{k.RepoConfig, "repo settings", "open repo settings", true},
 		{k.Shell, "shell", "shell in repo dir", false},
 		{k.CopyPath, "copy", "copy path", false},
 		{k.Refresh, "refresh", "refresh list", false},
 		{k.Clone, "clone", "clone new repos", true},
 		{k.PullAll, "pull all", "git pull every repo (skips conflicts)", false},
-		{k.TagRelease, "tag version", "tag & push the next major/minor/patch version", false},
 		{k.ToggleStats, "git stats", "show/hide branch & change counts", false},
 		{k.CycleSort, "sort", "cycle sort order", false},
 		{k.Delete, "delete", "delete repo", false},

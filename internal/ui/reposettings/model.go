@@ -13,8 +13,6 @@ import (
 	"github.com/bkenks/gitkeeper/internal/config"
 	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/events"
-	"github.com/bkenks/gitkeeper/internal/repomgr"
-	"github.com/bkenks/gitkeeper/internal/semver"
 	"github.com/bkenks/gitkeeper/internal/styles"
 )
 
@@ -24,8 +22,6 @@ type Model struct {
 	title   string
 	repoKey string
 	link    config.RepoLink
-	tags    []string
-	tagsErr error
 }
 
 // New builds the screen for one repo. tags are its existing tags, for
@@ -37,8 +33,6 @@ func New(cfg config.Config, repoKey string, tags []string, tagsErr error) *Model
 		title:   "Repo Settings · " + repoKey,
 		repoKey: repoKey,
 		link:    link,
-		tags:    tags,
-		tagsErr: tagsErr,
 	}
 	m.fields = []huh.Field{
 		huh.NewInput().Title("Tag prefix").
@@ -103,21 +97,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case huh.StateAborted:
 		return m, commands.SetState(domain.StateMain)
 	case huh.StateCompleted:
-		changed := events.RepoSettingsChanged{Key: m.repoKey, Link: m.edited()}
+		changed := events.RepoSettingsChanged{Key: m.repoKey, Link: m.link.Clone()}
 		return m, tea.Batch(
 			func() tea.Msg { return changed },
 			commands.SetState(domain.StateMain),
 		)
 	}
 	return m, cmd
-}
-
-// edited is the link as the form left it, with the tag format trimmed.
-func (m *Model) edited() config.RepoLink {
-	link := m.link.Clone()
-	format := tagFormat(link)
-	link.TagPrefix, link.TagSuffix = format.Prefix, format.Suffix
-	return link
 }
 
 func (m *Model) resize() { m.form = styles.FitForm(m.form, m.title) }

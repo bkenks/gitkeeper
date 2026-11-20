@@ -21,7 +21,7 @@ func newPersistedApp(t *testing.T, cfg config.Config) *ModelManager {
 	return New(config.Load(), "test")
 }
 
-func taggedRepoConfig() config.Config {
+func linkedRepoConfig() config.Config {
 	cfg := config.Default()
 	cfg.Repos["me/demo"] = config.RepoLink{TagPrefix: "v"}
 	return cfg
@@ -31,9 +31,7 @@ func TestAppSaveKeepsEditWrittenByAnotherProcess(t *testing.T) {
 	m := newPersistedApp(t, taggedRepoConfig())
 
 	if _, err := config.Update(func(c *config.Config) {
-		link := c.Repos["me/demo"]
-		link.TagPrefix = "set elsewhere/v"
-		c.Repos["me/demo"] = link
+		c.Tools.Shell = "set elsewhere"
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +44,7 @@ func TestAppSaveKeepsEditWrittenByAnotherProcess(t *testing.T) {
 }
 
 func TestEmptyRepoSettingsRemoveTheRepoLink(t *testing.T) {
-	m := newPersistedApp(t, taggedRepoConfig())
+	m := newPersistedApp(t, linkedRepoConfig())
 
 	m.Update(events.RepoSettingsChanged{Key: "me/demo", Link: config.RepoLink{}})
 
@@ -110,7 +108,7 @@ func TestSettingsSaveDoesNotOverwriteUnparseableConfig(t *testing.T) {
 }
 
 func TestInitWarnsAboutClashingKeybinds(t *testing.T) {
-	cfg := taggedRepoConfig()
+	cfg := linkedRepoConfig()
 	cfg.Keybinds = []config.Keybind{
 		{Name: "shadow", Keys: "c", Command: "true"},
 		{Name: "first", Keys: "ctrl+g", Command: "true"},

@@ -11,5 +11,4 @@ const (
 	StateRepoSettings // edit one repo's settings
 	StateKeybinds     // manage custom keybinds
 	StateReposDir     // choose the repo directory before the repo list opens
-	StateTagRelease   // tag and push the next version of a repo
 )

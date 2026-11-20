@@ -1,7 +1,7 @@
 # gitkeeper
 
-> Every repo on your machine in one TUI. Clone, browse and release your git repos without leaving
-> the terminal.
+> Every repo on your machine in one TUI. Clone and browse your git repos without leaving the
+> terminal.
 
 ![Go](https://img.shields.io/badge/Go-1.25.8+-00ADD8?style=flat&logo=go&logoColor=white)
 ![License](https://img.shields.io/github/license/bkenks/gitkeeper)
@@ -26,7 +26,6 @@ searchable list of them. From that list you can:
 - clone repos, pull all of them at once, or delete one
 - open a shell in a repo or copy its path
 - bind any key to any command: lazygit, your editor, Claude Code, whatever
-- tag and push the next major, minor or patch release
 
 It's plain `git` underneath, with no `ghq`. The only requirement is [git](https://git-scm.com/).
 
@@ -118,11 +117,10 @@ The first launch writes `~/.config/gitkeeper/config.json` and asks where your re
 | `p` | **Pull** every repo (`git pull --ff-only`, skips anything that can't fast-forward) |
 | `S` | Cycle the **sort**: recent, name a-z, name z-a, namespace |
 | `t` | Show or hide **git stats** |
-| `v` | **Tag and push** the repo's next version |
 | `d` | **Delete** the repo |
 | `1` | **Settings** |
 | `2` | **Custom keybinds** |
-| `3` | **Repo settings**: tag format |
+| `3` | **Repo settings** (under construction) |
 | `Esc` | Clear the filter. `Esc` is back on every screen and never quits |
 | `q` / `Ctrl+C` | Quit |
 
@@ -137,23 +135,8 @@ Paste one or more URLs, one per line. `Ctrl+P` clones them, `Esc` backs out. Eac
 
 ### Repo settings (`3`)
 
-One form for the selected repo:
-
-- **Tag prefix** and **Tag suffix**: what goes around `MAJOR.MINOR.PATCH` in its release tags.
-  `v` gives `v1.2.3`, `mypkg/v` gives `mypkg/v1.2.3`, a `-mypkg` suffix gives `1.2.3-mypkg`. The
-  suffix field previews the latest tag and the next ones.
-
-`Enter` moves through the fields and saves on the last one; `Ctrl+s` saves from any field. `Esc`
-leaves without saving.
-
-### Tag version (`v`)
-
-Pick patch, minor or major. Each option shows the tag it'll make: the repo's highest local tag in
-its tag format, bumped, or bumped from `0.0.0` if there isn't one. Confirm, and gitkeeper makes an
-annotated tag at `HEAD` and pushes just that tag to `origin`.
-
-- If the push fails, the tag stays local. Retry with `git push origin <tag>`.
-- Tags are read locally, so `git fetch --tags` first if someone else might have released.
+Per-repo settings will live here. The screen is under construction and has nothing to set yet.
+`Esc` goes back.
 
 ### Custom keybinds (`2`)
 
@@ -208,10 +191,7 @@ the app.
   "behavior": { "confirmDelete": true },
   "keybinds": [
     { "name": "lazygit", "keys": "ctrl+g", "command": "lazygit", "returnOnExit": true }
-  ],
-  "repos": {
-    "bkenks/myrepo": { "tagPrefix": "v" }
-  }
+  ]
 }
 ```
 
@@ -222,7 +202,7 @@ the app.
   `accent` the selected row and highlights, `gray` text and borders. gitkeeper builds every other
   shade from these, so whatever you pick stays matched. Empty keeps the default (`#5F5FD7`,
   `#EE6FF8`, `#777777`).
-- `keybinds`, `repos`: managed with `2` and `3`.
+- `keybinds`: managed with `2`.
 
 Settings (`1`) covers the delete prompt, row display, sort and colors. `Enter` moves
 through the fields and saves on the last one; `Ctrl+s` saves from any field; `Esc` leaves without

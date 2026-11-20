@@ -53,7 +53,7 @@ func TestUpdateKeepsEditsMadeByAnotherWriter(t *testing.T) {
 	stale := Load()
 
 	if _, err := Update(func(c *Config) {
-		c.Repos["ns/repo"] = RepoLink{TagPrefix: "written elsewhere/v"}
+		c.Repos["ns/repo"] = RepoLink{Forge: "written elsewhere"}
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -62,8 +62,8 @@ func TestUpdateKeepsEditsMadeByAnotherWriter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Repos["ns/repo"].TagPrefix != "written elsewhere/v" {
-		t.Errorf("tag prefix lost: %+v", got.Repos["ns/repo"])
+	if got.Repos["ns/repo"].Forge != "written elsewhere" {
+		t.Errorf("repo link lost: %+v", got.Repos["ns/repo"])
 	}
 	if stale.Tools.Shell == "zsh" {
 		t.Error("Update mutated a previously loaded config")

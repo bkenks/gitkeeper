@@ -192,15 +192,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
 		if repo.AbsPath == "" {
 			break
 		}
-		cmds = append(cmds, commands.OpenRepoSettingsCmd(repo.Path, repo.AbsPath))
-
-	case key.Matches(msg, constants.RepoListKeyMap.TagRelease):
-		repo := ConvertToRepoType(m.List.SelectedItem())
-		if repo.AbsPath == "" {
-			break
-		}
-		cmds = append(cmds, recordInteraction(repo.Path),
-			commands.OpenTagReleaseCmd(repo.Path, repo.AbsPath))
+		cmds = append(cmds, commands.OpenRepoSettingsCmd(repo.Path))
 
 	case key.Matches(msg, constants.RepoListKeyMap.ToggleStats):
 		domain.ShowStats = !domain.ShowStats
