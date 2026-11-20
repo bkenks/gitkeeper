@@ -23,34 +23,12 @@ func newPersistedApp(t *testing.T, cfg config.Config) *ModelManager {
 
 func taggedRepoConfig() config.Config {
 	cfg := config.Default()
-	cfg.Forges = []config.Forge{{Name: "github", Host: "github.com"}}
-	cfg.Repos["me/demo"] = config.RepoLink{
-		Forge: "github", TagPrefix: "v",
-	}
+	cfg.Repos["me/demo"] = config.RepoLink{TagPrefix: "v"}
 	return cfg
 }
 
-func TestForgeRegistryEditsKeepRepoTagFormat(t *testing.T) {
-	m := newPersistedApp(t, taggedRepoConfig())
-
-	m.Update(events.ForgesChanged{
-		Forges: []config.Forge{{Name: "gh", Host: "github.com"}},
-		Repos:  map[string]config.RepoLink{"me/demo": {Forge: "gh"}},
-	})
-
-	link := config.Load().Repos["me/demo"]
-	if link.TagPrefix != "v" {
-		t.Errorf("tag format lost: %+v", link)
-	}
-	if link.Forge != "gh" {
-		t.Errorf("forge rename not applied: %+v", link)
-	}
-}
-
 func TestAppSaveKeepsEditWrittenByAnotherProcess(t *testing.T) {
-	cfg := taggedRepoConfig()
-	cfg.Repos["me/demo"] = config.RepoLink{Forge: "github"}
-	m := newPersistedApp(t, cfg)
+	m := newPersistedApp(t, taggedRepoConfig())
 
 	if _, err := config.Update(func(c *config.Config) {
 		link := c.Repos["me/demo"]
@@ -64,17 +42,6 @@ func TestAppSaveKeepsEditWrittenByAnotherProcess(t *testing.T) {
 
 	if got := config.Load().Repos["me/demo"].TagPrefix; got != "set elsewhere/v" {
 		t.Errorf("TagPrefix = %q, want the other process's write to survive", got)
-	}
-}
-
-func TestUnlinkingEveryForgeKeepsRepoTagFormat(t *testing.T) {
-	m := newPersistedApp(t, taggedRepoConfig())
-
-	m.Update(events.RepoSettingsChanged{Key: "me/demo", Link: config.RepoLink{TagPrefix: "v"}})
-
-	link, ok := config.Load().Repos["me/demo"]
-	if !ok || link.TagPrefix != "v" || link.Forge != "" {
-		t.Errorf("link = %+v ok=%v, want only the tag format kept", link, ok)
 	}
 }
 
@@ -92,7 +59,7 @@ func TestRepoSettingsSaveTagFormat(t *testing.T) {
 	m := newPersistedApp(t, taggedRepoConfig())
 
 	m.Update(events.RepoSettingsChanged{Key: "me/demo", Link: config.RepoLink{
-		Forge: "github", TagPrefix: "mypkg/v", TagSuffix: "-x",
+		TagPrefix: "mypkg/v", TagSuffix: "-x",
 	}})
 
 	link := config.Load().Repos["me/demo"]
@@ -103,7 +70,7 @@ func TestRepoSettingsSaveTagFormat(t *testing.T) {
 
 func TestRepoDeletedRemovesTheDeletedRepoLink(t *testing.T) {
 	cfg := taggedRepoConfig()
-	cfg.Repos["me/other"] = config.RepoLink{Forge: "github"}
+	cfg.Repos["me/other"] = config.RepoLink{TagPrefix: "v"}
 	m := newPersistedApp(t, cfg)
 
 	m.Update(events.RepoDeleted{Key: "me/other"})
@@ -120,7 +87,7 @@ func TestRepoDeletedRemovesTheDeletedRepoLink(t *testing.T) {
 func TestSettingsSaveDoesNotOverwriteUnparseableConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".gitkeeper.json")
 	t.Setenv("GITKEEPER_CONFIG", path)
-	const broken = `{"forges": [`
+	const broken = `{"keybinds": [`
 	if err := os.WriteFile(path, []byte(broken), 0o644); err != nil {
 		t.Fatal(err)
 	}

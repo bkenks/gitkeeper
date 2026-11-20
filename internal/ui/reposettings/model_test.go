@@ -13,7 +13,6 @@ import (
 
 var (
 	enterKey = tea.KeyPressMsg{Code: tea.KeyEnter}
-	rightKey = tea.KeyPressMsg{Code: tea.KeyRight}
 	escKey   = tea.KeyPressMsg{Code: tea.KeyEscape}
 )
 
@@ -29,13 +28,7 @@ func press(m *Model, msg tea.Msg) []tea.Msg {
 
 func linkedConfig() config.Config {
 	cfg := config.Default()
-	cfg.Forges = []config.Forge{
-		{Name: "github", Host: "github.com"},
-		{Name: "forgejo", Host: "fj.example.com"},
-	}
-	cfg.Repos["me/demo"] = config.RepoLink{
-		Forge: "github", Scheme: config.SchemeSSH,
-	}
+	cfg.Repos["me/demo"] = config.RepoLink{TagPrefix: "old/v"}
 	return cfg
 }
 
@@ -59,8 +52,8 @@ func submit(t *testing.T, m *Model) config.RepoLink {
 	return config.RepoLink{}
 }
 
-func TestSubmitSavesTagFormatAndKeepsForgeLinks(t *testing.T) {
-	m := newTestModel(linkedConfig(), nil)
+func TestSubmitSavesTrimmedTagFormat(t *testing.T) {
+	m := newTestModel(config.Default(), nil)
 	formtest.Type(m, " mypkg/v ")
 	press(m, enterKey)
 	formtest.Type(m, "-x")
@@ -70,34 +63,18 @@ func TestSubmitSavesTagFormatAndKeepsForgeLinks(t *testing.T) {
 	if link.TagPrefix != "mypkg/v" || link.TagSuffix != "-x" {
 		t.Errorf("tag format = %q/%q, want trimmed mypkg/v and -x", link.TagPrefix, link.TagSuffix)
 	}
-	if link.Forge != "github" || link.Scheme != config.SchemeSSH {
-		t.Errorf("forge links = %+v, want them unchanged", link)
-	}
 }
 
-func TestChangingForgeRelinksRepo(t *testing.T) {
+func TestSubmitKeepsStoredTagFormat(t *testing.T) {
 	m := newTestModel(linkedConfig(), nil)
-	press(m, enterKey)
-	press(m, enterKey)
-	press(m, rightKey)
 
-	if link := submit(t, m); link.Forge != "forgejo" {
-		t.Errorf("link = %+v, want forgejo as the forge", link)
-	}
-}
-
-func TestForgeMissingFromRegistryStaysSelected(t *testing.T) {
-	cfg := linkedConfig()
-	cfg.Repos["me/demo"] = config.RepoLink{Forge: "gone"}
-	m := newTestModel(cfg, nil)
-
-	if link := submit(t, m); link.Forge != "gone" {
-		t.Errorf("link = %+v, want the unregistered forge kept", link)
+	if link := submit(t, m); link.TagPrefix != "old/v" {
+		t.Errorf("link = %+v, want the stored prefix kept", link)
 	}
 }
 
 func TestInvalidPrefixBlocksSubmit(t *testing.T) {
-	m := newTestModel(linkedConfig(), nil)
+	m := newTestModel(config.Default(), nil)
 	formtest.Type(m, "my pkg/")
 
 	for range 10 {
@@ -106,15 +83,6 @@ func TestInvalidPrefixBlocksSubmit(t *testing.T) {
 				t.Fatal("saved a prefix git can't use in a tag")
 			}
 		}
-	}
-}
-
-func TestEmptyRegistryStillSavesTagFormat(t *testing.T) {
-	m := newTestModel(config.Default(), nil)
-	formtest.Type(m, "v")
-
-	if link := submit(t, m); link.TagPrefix != "v" || link.Forge != "" {
-		t.Errorf("link = %+v, want only the prefix set", link)
 	}
 }
 
@@ -153,7 +121,7 @@ func TestDescribeTagsPreviewsNextVersions(t *testing.T) {
 }
 
 func TestSaveKeySavesFromAnyField(t *testing.T) {
-	m := newTestModel(linkedConfig(), nil)
+	m := newTestModel(config.Default(), nil)
 	formtest.Type(m, "v")
 
 	emitted := press(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
@@ -162,7 +130,7 @@ func TestSaveKeySavesFromAnyField(t *testing.T) {
 		t.Fatal("ctrl+s did not save")
 	}
 	changed, ok := emitted[0].(events.RepoSettingsChanged)
-	if !ok || changed.Link.TagPrefix != "v" || changed.Link.Forge != "github" {
-		t.Errorf("emitted %v, want RepoSettingsChanged with prefix v and forge github", emitted)
+	if !ok || changed.Link.TagPrefix != "v" {
+		t.Errorf("emitted %v, want RepoSettingsChanged with prefix v", emitted)
 	}
 }

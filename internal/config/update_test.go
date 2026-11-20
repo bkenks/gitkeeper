@@ -17,7 +17,7 @@ func writeConfigFile(t *testing.T, contents string) string {
 }
 
 func TestLoadMarksUnparseableConfigAsFailed(t *testing.T) {
-	writeConfigFile(t, `{"forges": [`)
+	writeConfigFile(t, `{"keybinds": [`)
 
 	cfg := Load()
 	if !cfg.LoadFailed {
@@ -32,7 +32,7 @@ func TestLoadMarksUnparseableConfigAsFailed(t *testing.T) {
 }
 
 func TestUpdateRefusesToOverwriteUnparseableConfig(t *testing.T) {
-	const broken = `{"forges": [`
+	const broken = `{"keybinds": [`
 	path := writeConfigFile(t, broken)
 
 	_, err := Update(func(c *Config) { c.Tools.Shell = "zsh" })
@@ -92,44 +92,19 @@ func TestLoadNormalizesReposDir(t *testing.T) {
 	}
 }
 
-func TestLoadRejectsUnknownDefaultProtocol(t *testing.T) {
-	writeConfigFile(t, `{"behavior": {"defaultProtocol": "SSH"}}`)
-	if got := Load().Behavior.DefaultProtocol; got != SchemeSSH {
-		t.Errorf("DefaultProtocol = %q, want ssh", got)
-	}
-
-	writeConfigFile(t, `{"behavior": {"defaultProtocol": "ftp"}}`)
-	cfg := Load()
-	if cfg.Behavior.DefaultProtocol != SchemeHTTPS {
-		t.Errorf("DefaultProtocol = %q, want https", cfg.Behavior.DefaultProtocol)
-	}
-	if len(cfg.Warnings) != 1 {
-		t.Errorf("Warnings = %q, want one for the unknown protocol", cfg.Warnings)
-	}
-}
-
 func TestConfigCloneSharesNoState(t *testing.T) {
 	original := Default()
-	original.Forges = []Forge{{Name: "github", Host: "github.com"}}
-	original.Repos["ns/repo"] = RepoLink{Forge: "github"}
+	original.Keybinds = []Keybind{{Name: "log", Keys: "ctrl+g", Command: "true"}}
+	original.Repos["ns/repo"] = RepoLink{TagPrefix: "v"}
 
 	clone := original.Clone()
-	clone.Forges[0].Name = "changed"
+	clone.Keybinds[0].Name = "changed"
 	clone.Repos["ns/other"] = RepoLink{}
 
-	if original.Forges[0].Name != "github" {
-		t.Error("clone shares Forges")
+	if original.Keybinds[0].Name != "log" {
+		t.Error("clone shares Keybinds")
 	}
 	if _, ok := original.Repos["ns/other"]; ok {
 		t.Error("clone shares the Repos map")
-	}
-}
-
-func TestRepoLinkWithForgeLinkKeepsTagFormat(t *testing.T) {
-	stored := RepoLink{Forge: "a", TagPrefix: "v", TagSuffix: "-pkg"}
-
-	got := stored.WithForgeLink(RepoLink{Forge: "b"})
-	if got.Forge != "b" || got.TagPrefix != "v" || got.TagSuffix != "-pkg" {
-		t.Errorf("got %+v, want the tag format kept", got)
 	}
 }

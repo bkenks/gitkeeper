@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/bkenks/gitkeeper/internal/config"
 	"github.com/bkenks/gitkeeper/internal/constants"
 	"github.com/bkenks/gitkeeper/internal/styles"
 )
@@ -16,7 +15,7 @@ func newSizedModel(t *testing.T, width, height int) *Model {
 	previous := constants.WindowSize
 	t.Cleanup(func() { constants.WindowSize = previous })
 	constants.WindowSize = tea.WindowSizeMsg{Width: width, Height: height}
-	m := New(config.Config{})
+	m := New()
 	m.Update(constants.WindowSize)
 	return m
 }
@@ -42,20 +41,6 @@ func TestPasteKeepsMoreURLsThanTheTextareaShows(t *testing.T) {
 
 	if got := len(strings.Split(m.textarea.Value(), "\n")); got != len(urls) {
 		t.Errorf("textarea holds %d lines, want all %d pasted", got, len(urls))
-	}
-}
-
-func TestPasteFillsNamespaceInput(t *testing.T) {
-	m := newSizedModel(t, 80, 30)
-	m.toggleMode()
-
-	m.Update(tea.PasteMsg{Content: "my-org"})
-
-	if got := m.nsInput.Value(); got != "my-org" {
-		t.Errorf("namespace input = %q, want %q", got, "my-org")
-	}
-	if got := m.textarea.Value(); got != "" {
-		t.Errorf("textarea = %q, want it untouched while namespace mode is on", got)
 	}
 }
 

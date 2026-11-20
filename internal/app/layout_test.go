@@ -18,7 +18,7 @@ func TestScreensFitTheWindow(t *testing.T) {
 
 	for _, state := range []domain.SessionState{
 		domain.StateSplash, domain.StateMain, domain.StateConfirmDelete,
-		domain.StateCloneRepo, domain.StateSettings, domain.StateForgeRegistry,
+		domain.StateCloneRepo, domain.StateSettings,
 		domain.StateKeybinds, domain.StateReposDir,
 	} {
 		m := New(configWithReposDir(t), "test")
@@ -37,7 +37,7 @@ func TestListScreensShowQuitOnce(t *testing.T) {
 	window := tea.WindowSizeMsg{Width: 200, Height: 30}
 
 	for _, state := range []domain.SessionState{
-		domain.StateMain, domain.StateForgeRegistry, domain.StateKeybinds,
+		domain.StateMain, domain.StateKeybinds,
 	} {
 		m := New(configWithReposDir(t), "test")
 		m.Update(window)

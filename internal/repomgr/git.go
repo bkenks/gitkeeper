@@ -1,13 +1,10 @@
 package repomgr
 
 import (
-	"bufio"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -18,84 +15,6 @@ import (
 // RepoDir returns the on-disk path for a repo key under baseDir.
 func RepoDir(baseDir, key string) string {
 	return filepath.Join(baseDir, filepath.FromSlash(key))
-}
-
-// RenderGitConfig makes a repo's git config match its RepoLink: origin points
-// at the placeholder host and a single local insteadOf rewrites the
-// placeholder to the repo's forge, so fetch, pull and push all go there. It's
-// idempotent — stale gitkeeper-managed insteadOf rules and any
-// remote.origin.pushurl are cleared first — so it can be re-run whenever the
-// forge or scheme changes. The forge is looked up before anything is changed,
-// so a missing forge leaves the repo's existing config working.
-func RenderGitConfig(cfg config.Config, key string, link config.RepoLink) error {
-	dir := RepoDir(cfg.RepoRoot(), key)
-	scheme := config.NormalizeScheme(link.Scheme)
-
-	forge, ok := cfg.ForgeByName(link.Forge)
-	if !ok {
-		return fmt.Errorf("forge %q not in registry", link.Forge)
-	}
-
-	if err := clearManagedInsteadOf(dir, cfg.PlaceholderHost); err != nil {
-		return err
-	}
-
-	phBase := hostBase(scheme, cfg.PlaceholderHost)
-	forgeBase := hostBase(scheme, forge.Host)
-
-	// url.<forgeBase>.insteadOf = <placeholderBase>
-	insteadOfKey := "url." + forgeBase + ".insteadOf"
-	if _, err := runGit(dir, "config", "--local", insteadOfKey, phBase); err != nil {
-		return err
-	}
-	// origin stores the stable placeholder URL.
-	placeholderURL := RemoteURL(scheme, cfg.PlaceholderHost, key)
-	if _, err := runGit(dir, "config", "--local", "remote.origin.url", placeholderURL); err != nil {
-		return err
-	}
-	// Push URLs were written per forge when a repo could have several; drop
-	// any left over so push follows the placeholder origin.
-	return unsetAll(dir, "remote.origin.pushurl")
-}
-
-// clearManagedInsteadOf removes every url.<base>.insteadOf whose value is our
-// placeholder prefix (for either scheme), so switching the forge never
-// leaves two rules competing for the same placeholder prefix.
-func clearManagedInsteadOf(dir, placeholderHost string) error {
-	managed := []string{
-		hostBase(config.SchemeHTTPS, placeholderHost),
-		hostBase(config.SchemeSSH, placeholderHost),
-	}
-	out, err := runGit(dir, "config", "--local", "--get-regexp", `^url\..*\.insteadof$`)
-	if exitCode(err) == 1 {
-		return nil // no insteadOf rules at all
-	}
-	if err != nil {
-		return err
-	}
-	sc := bufio.NewScanner(strings.NewReader(out))
-	for sc.Scan() {
-		keyName, value, ok := strings.Cut(sc.Text(), " ")
-		if !ok || !slices.Contains(managed, value) {
-			continue
-		}
-		// keyName is url.<base>.insteadof — strip to the url.<base> section.
-		section := strings.TrimSuffix(keyName, ".insteadof")
-		if _, err := runGit(dir, "config", "--local", "--remove-section", section); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// unsetAll drops every value of a config key. Exit status 5 means the key was
-// already absent, which is the desired end state.
-func unsetAll(dir, key string) error {
-	_, err := runGit(dir, "config", "--local", "--unset-all", key)
-	if exitCode(err) == 5 {
-		return nil
-	}
-	return err
 }
 
 // runGit runs git with args in dir and returns its combined output. A failure
@@ -110,20 +29,9 @@ func runGit(dir string, args ...string) (string, error) {
 	return string(out), nil
 }
 
-// exitCode returns the exit status carried by an error from runGit, or -1 if
-// err is nil or git didn't run to completion.
-func exitCode(err error) int {
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		return exitErr.ExitCode()
-	}
-	return -1
-}
-
 // List walks baseDir and returns every git repo found, annotated with its
-// forge link from config and its local git stats. A repo is any directory
-// containing a .git entry; walking stops descending once one is found, so
-// nested namespaces work.
+// local git stats. A repo is any directory containing a .git entry; walking
+// stops descending once one is found, so nested namespaces work.
 func List(cfg config.Config) ([]domain.Repo, error) {
 	if err := cfg.ValidateRepoRoot(); err != nil {
 		return nil, err
@@ -154,15 +62,12 @@ func List(cfg config.Config) ([]domain.Repo, error) {
 		}
 		path := filepath.Join(base, rel)
 		key := filepath.ToSlash(rel)
-		link := cfg.Repos[key]
 		stats := gitStats(path)
 		repos = append(repos, domain.Repo{
 			Name:             filepath.Base(path),
 			Path:             key,
 			AbsPath:          path,
 			LastInteracted:   interactions[key],
-			Forge:            link.Forge,
-			Scheme:           link.Scheme,
 			LocalBranches:    stats.branches,
 			UnpushedCommits:  stats.unpushed,
 			UncommittedFiles: stats.uncommitted,

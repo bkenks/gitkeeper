@@ -21,8 +21,6 @@ import (
 	"github.com/bkenks/gitkeeper/internal/styles"
 	"github.com/bkenks/gitkeeper/internal/ui/clonerepos"
 	"github.com/bkenks/gitkeeper/internal/ui/confirm"
-	"github.com/bkenks/gitkeeper/internal/ui/forgeregistry"
-	"github.com/bkenks/gitkeeper/internal/ui/forgeselect"
 	"github.com/bkenks/gitkeeper/internal/ui/keybinds"
 	"github.com/bkenks/gitkeeper/internal/ui/repolist"
 	"github.com/bkenks/gitkeeper/internal/ui/reposdir"
@@ -55,8 +53,6 @@ type ModelManager struct {
 	confirmDelete confirm.Model
 	clonerepos    clonerepos.Model
 	settingsModel *settings.Model
-	forgeSelect   *forgeselect.Model
-	forgeRegistry *forgeregistry.Model
 	repoSettings  *reposettings.Model
 	tagRelease    *tagrelease.Model
 	keybinds      *keybinds.Model
@@ -64,7 +60,7 @@ type ModelManager struct {
 
 	active tea.Model
 
-	// clone batch progress (cloning runs after the forge-select step)
+	// clone batch progress
 	cloneTotal    int
 	cloneDone     int
 	cloneFail     int
@@ -80,9 +76,7 @@ type ModelManager struct {
 func New(cfg config.Config, version string) *ModelManager {
 	commands.SetDeps(cfg)
 
-	// Restore the persisted forge-label visibility before building the repo
-	// list, so its row height is sized correctly from the start.
-	domain.ShowForge = cfg.UI.ShowForge
+	// Restore the persisted view settings before building the repo list.
 	domain.ShowStats = cfg.UI.ShowStats
 	domain.ShowFullPath = cfg.UI.ShowFullPath
 	domain.Sort = domain.ParseSortMode(cfg.UI.SortMode)
@@ -92,7 +86,7 @@ func New(cfg config.Config, version string) *ModelManager {
 		splash:        *splash.New(version),
 		main:          *repolist.New(),
 		confirmDelete: *confirm.New(),
-		clonerepos:    *clonerepos.New(cfg),
+		clonerepos:    *clonerepos.New(),
 		cloneProgress: styles.NewProgress(),
 	}
 
@@ -153,23 +147,13 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.active = &m.confirmDelete
 
 			case domain.StateCloneRepo:
-				m.clonerepos = *clonerepos.New(m.cfg)
+				m.clonerepos = *clonerepos.New()
 				m.active = &m.clonerepos
 
 			case domain.StateSettings:
 				m.settingsModel = settings.New(m.cfg)
 				m.active = m.settingsModel
 				cmds = append(cmds, m.settingsModel.Init())
-
-			case domain.StateForgeSelect:
-				// m.forgeSelect is built in the StartRepoClone handler.
-				if m.forgeSelect != nil {
-					m.active = m.forgeSelect
-				}
-
-			case domain.StateForgeRegistry:
-				m.forgeRegistry = forgeregistry.New(m.cfg)
-				m.active = m.forgeRegistry
 
 			case domain.StateRepoSettings:
 				// m.repoSettings is built in the OpenRepoSettings handler.
@@ -199,74 +183,39 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 		case events.StartRepoClone:
-			// Parse each pasted URL and pre-select its matching forge, then
-			// hand off to the forge-select screen before cloning.
-			var pending []repomgr.PendingClone
+			// Parse each pasted URL and clone it as given.
+			var clones []repomgr.Clone
 			var bad int
 			seen := map[string]bool{}
 			for _, raw := range msg.RepoUrls {
 				if strings.TrimSpace(raw) == "" {
 					continue
 				}
-				p, err := repomgr.NewPendingClone(m.cfg, raw)
+				clone, err := repomgr.NewClone(raw)
 				if err != nil {
 					bad++
 					continue
 				}
-				if seen[p.URL.Key()] {
+				if seen[clone.Key] {
 					continue // the same repo pasted twice would clone into one directory
 				}
-				seen[p.URL.Key()] = true
-				pending = append(pending, p)
+				seen[clone.Key] = true
+				clones = append(clones, clone)
 			}
 			if bad > 0 {
 				cmds = append(cmds, m.toastCmd(events.ToastError, fmt.Sprintf("%d url(s) couldn't be parsed", bad)))
 			}
-			if len(pending) == 0 {
-				cmds = append(cmds, commands.SetState(domain.StateMain))
-				break
-			}
-			m.forgeSelect = forgeselect.New(m.cfg, pending)
-			cmds = append(cmds, commands.SetState(domain.StateForgeSelect))
-
-		case events.NamespaceCloneFailed:
-			// The clone screen (still active) shows this inline too; the
-			// toast just surfaces it if the user has already moved on.
-			cmds = append(cmds, m.toastCmd(events.ToastError, fmt.Sprintf("%s: %v", msg.Namespace, msg.Err)))
-
-		case events.ForgeSelectComplete:
-			// Persist any inline-added forges, then start the clones.
-			if len(msg.NewForges) > 0 {
-				cmds = append(cmds, m.saveConfig("forges", func(c *config.Config) {
-					c.Forges = append(c.Forges, msg.NewForges...)
-				}))
-			}
-			m.cloneTotal = len(msg.Clones)
+			cmds = append(cmds, commands.SetState(domain.StateMain))
+			m.cloneTotal = len(clones)
 			m.cloneDone = 0
 			m.cloneFail = 0
-			if m.cloneTotal == 0 {
-				cmds = append(cmds, commands.SetState(domain.StateMain))
-				break
+			if len(clones) > 0 {
+				cmds = append(cmds, commands.CloneReposExecCmd(clones))
 			}
-			cmds = append(cmds,
-				commands.SetState(domain.StateMain),
-				commands.CloneReposExecCmd(msg.Clones),
-			)
 
 		case events.CloneRepoExec:
 			if msg.Err != nil {
 				m.cloneFail++
-			} else if msg.Clone.Forge != "" {
-				// Clone succeeded: record the link and rewrite the repo to a
-				// placeholder origin resolved to its forge.
-				key := msg.Clone.URL.Key()
-				link := msg.Clone.Link()
-				cmds = append(cmds,
-					m.saveConfig("repo link", func(c *config.Config) {
-						c.Repos[key] = c.Repos[key].WithForgeLink(link)
-					}),
-					m.renderGitConfig(key, link),
-				)
 			}
 			if m.cloneDone < m.cloneTotal {
 				m.cloneDone++
@@ -278,31 +227,6 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.toastCmd(events.ToastInfo, summary),
 				)
 			}
-
-		case events.ForgesChanged:
-			prev := m.cfg.Clone()
-			cmds = append(cmds, m.saveConfig("forges", func(c *config.Config) {
-				c.Forges = msg.Forges
-				for key, link := range msg.Repos {
-					c.Repos[key] = c.Repos[key].WithForgeLink(link)
-				}
-			}))
-
-			// Re-render the git remote for any repo whose forge host changed
-			// (a host edit). A repo left unlinked by a delete keeps its
-			// existing remote — the insteadOf rule already written still
-			// resolves.
-			for key, link := range m.cfg.Repos {
-				newForge, ok := m.cfg.ForgeByName(link.Forge)
-				if !ok {
-					continue // unlinked or dangling forge; leave the existing config alone
-				}
-				if oldForge, _ := prev.ForgeByName(prev.Repos[key].Forge); oldForge.Host == newForge.Host {
-					continue
-				}
-				cmds = append(cmds, m.renderGitConfig(key, link))
-			}
-			cmds = append(cmds, commands.RefreshReposCmd())
 
 		case events.KeybindsChanged:
 			cmds = append(cmds, m.saveKeybinds(msg.Keybinds))
@@ -322,9 +246,6 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					c.Repos[msg.Key] = msg.Link
 				}
 			}))
-			if msg.Link.Forge != "" {
-				cmds = append(cmds, m.renderGitConfig(msg.Key, msg.Link))
-			}
 			cmds = append(cmds, commands.RefreshReposCmd())
 
 		case events.OpenTagRelease:
@@ -484,15 +405,6 @@ func (m *ModelManager) saveConfig(what string, change func(*config.Config)) tea.
 	}
 	m.cfg = saved
 	commands.SetDeps(m.cfg)
-	return nil
-}
-
-// renderGitConfig rewrites a repo's remotes to match link, returning an error
-// toast command if that fails, or nil.
-func (m *ModelManager) renderGitConfig(key string, link config.RepoLink) tea.Cmd {
-	if err := repomgr.RenderGitConfig(m.cfg, key, link); err != nil {
-		return m.toastCmd(events.ToastError, fmt.Sprintf("%s: %v", key, err))
-	}
 	return nil
 }
 

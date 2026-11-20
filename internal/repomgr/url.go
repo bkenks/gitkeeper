@@ -1,19 +1,16 @@
 // Package repomgr is gitkeeper's native replacement for ghq: it parses clone
-// URLs, decides on-disk locations (<baseDir>/<namespace>/<repo>), and manages
-// each repo's placeholder origin + forge insteadOf rewrite.
+// URLs, decides on-disk locations (<baseDir>/<namespace>/<repo>), and reads
+// each repo's local git state.
 package repomgr
 
 import (
 	"fmt"
 	"regexp"
 	"strings"
-
-	"github.com/bkenks/gitkeeper/internal/config"
 )
 
 // RepoURL is a parsed git remote, split into the parts gitkeeper cares about.
 type RepoURL struct {
-	Scheme    string // config.SchemeHTTPS | config.SchemeSSH
 	Host      string // e.g. github.com
 	Namespace string // e.g. bkenks, or group/subgroup for nested namespaces
 	Name      string // repo name, without .git
@@ -43,15 +40,11 @@ func ParseRepoURL(raw string) (RepoURL, error) {
 	}
 
 	if m := urlRe.FindStringSubmatch(raw); m != nil {
-		scheme := config.SchemeHTTPS
-		if strings.EqualFold(m[1], "ssh") || strings.EqualFold(m[1], "git") {
-			scheme = config.SchemeSSH
-		}
 		ns, name, err := splitPath(m[3])
 		if err != nil {
 			return RepoURL{}, err
 		}
-		return RepoURL{Scheme: scheme, Host: m[2], Namespace: ns, Name: name}, nil
+		return RepoURL{Host: m[2], Namespace: ns, Name: name}, nil
 	}
 
 	if m := scpRe.FindStringSubmatch(raw); m != nil {
@@ -59,7 +52,7 @@ func ParseRepoURL(raw string) (RepoURL, error) {
 		if err != nil {
 			return RepoURL{}, err
 		}
-		return RepoURL{Scheme: config.SchemeSSH, Host: m[2], Namespace: ns, Name: name}, nil
+		return RepoURL{Host: m[2], Namespace: ns, Name: name}, nil
 	}
 
 	return RepoURL{}, fmt.Errorf("unrecognized git url: %q", raw)
@@ -81,19 +74,18 @@ func splitPath(p string) (namespace, name string, err error) {
 	return strings.Join(segments[:last], "/"), segments[last], nil
 }
 
-// hostBase returns the URL prefix for a host under a given scheme — the value
-// used on both sides of an insteadOf rule and as the origin URL stem.
-//
-//	https -> "https://host/"
-//	ssh   -> "git@host:"
-func hostBase(scheme, host string) string {
-	if config.NormalizeScheme(scheme) == config.SchemeSSH {
-		return "git@" + host + ":"
-	}
-	return "https://" + host + "/"
+// Clone is a repo about to be cloned: the URL as the user gave it, which git
+// clones from directly, and the key ("<namespace>/<repo>") it is stored under.
+type Clone struct {
+	URL string
+	Key string
 }
 
-// RemoteURL builds a clone/remote URL for a host, scheme and repo key.
-func RemoteURL(scheme, host, key string) string {
-	return hostBase(scheme, host) + key + ".git"
+// NewClone parses raw into a Clone.
+func NewClone(raw string) (Clone, error) {
+	u, err := ParseRepoURL(raw)
+	if err != nil {
+		return Clone{}, err
+	}
+	return Clone{URL: strings.TrimSpace(raw), Key: u.Key()}, nil
 }

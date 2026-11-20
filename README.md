@@ -1,7 +1,7 @@
 # gitkeeper
 
-> Every repo on your machine in one TUI. Clone, browse, release, and push to several git forges
-> without leaving the terminal.
+> Every repo on your machine in one TUI. Clone, browse and release your git repos without leaving
+> the terminal.
 
 ![Go](https://img.shields.io/badge/Go-1.25.8+-00ADD8?style=flat&logo=go&logoColor=white)
 ![License](https://img.shields.io/github/license/bkenks/gitkeeper)
@@ -13,7 +13,6 @@
 - [Install](#install)
 - [Getting started](#getting-started)
 - [Repo list keys](#repo-list-keys)
-- [Forges and the placeholder remote](#forges-and-the-placeholder-remote)
 - [Screens](#screens)
 - [Configuration](#configuration)
 - [How it works](#how-it-works)
@@ -28,7 +27,6 @@ searchable list of them. From that list you can:
 - open a shell in a repo or copy its path
 - bind any key to any command: lazygit, your editor, Claude Code, whatever
 - tag and push the next major, minor or patch release
-- push to several forges at once and pick which one you fetch from
 
 It's plain `git` underneath, with no `ghq`. The only requirement is [git](https://git-scm.com/).
 
@@ -105,8 +103,7 @@ gitkeeper --version
 ```
 
 The first launch writes `~/.config/gitkeeper/config.json` and asks where your repos live, unless
-`$GITKEEPER_REPOS` or `reposDir` already points at a directory. Then register your forges with
-`F` and clone with `c`.
+`$GITKEEPER_REPOS` or `reposDir` already points at a directory. Then clone with `c`.
 
 ## Repo list keys
 
@@ -120,66 +117,23 @@ The first launch writes `~/.config/gitkeeper/config.json` and asks where your re
 | `c` | **Clone** repos |
 | `p` | **Pull** every repo (`git pull --ff-only`, skips anything that can't fast-forward) |
 | `S` | Cycle the **sort**: recent, name a-z, name z-a, namespace |
-| `g` | Show or hide the **forge label** |
 | `t` | Show or hide **git stats** |
 | `v` | **Tag and push** the repo's next version |
-| `F` | Manage the **forge registry** |
 | `d` | **Delete** the repo |
 | `1` | **Settings** |
 | `2` | **Custom keybinds** |
-| `3` | **Repo settings**: tag format, forge, scheme |
+| `3` | **Repo settings**: tag format |
 | `Esc` | Clear the filter. `Esc` is back on every screen and never quits |
 | `q` / `Ctrl+C` | Quit |
 
 Letters do things, numbers open settings screens. The sort you pick is saved.
 
-## Forges and the placeholder remote
-
-- Register each forge once, a name and a host (`github` → `github.com`), with `F`.
-- Each repo is linked to one **forge**, where fetch, pull and push go. Cloning matches the URL's
-  host to a forge for you.
-- Every repo's `origin` URL points at a fake host, `gitkeeper-placeholder`. A local git
-  [`insteadOf`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-urlltbasegtinsteadOf)
-  rule sends it to the repo's forge:
-
-  ```ini
-  [remote "origin"]
-      url = https://gitkeeper-placeholder/bkenks/myrepo.git    # never changes
-  [url "https://github.com/"]
-      insteadOf = https://gitkeeper-placeholder/               # forge = github
-  ```
-
-- Moving a repo to another forge? Switch it in repo settings (`3`). Only the `insteadOf` rule
-  changes; the stored URL never does.
-
 ## Screens
 
 ### Clone
 
-Paste one or more URLs, or press `Ctrl+T` to clone every repo in a namespace on one forge (`Tab`
-picks the forge). `Ctrl+P` goes, `Esc` backs out. Then gitkeeper asks for each repo's forge,
-starting on the one matching its URL:
-
-| Key | Action |
-|---|---|
-| `Enter` | Use the highlighted forge and go to the next repo |
-| `s` | Switch the **scheme** (https / ssh) |
-| `a` | **Add a forge** from the repo's URL |
-| `Esc` | Cancel the whole clone |
-
-### Forge registry (`F`)
-
-| Key | Action |
-|---|---|
-| `a` | Add a forge |
-| `e` / `Enter` | Edit it |
-| `d` | Delete it |
-| `Tab` | Switch between name and host while editing |
-| `Esc` | Save and go back |
-
-Each row shows how many repos use the forge. Renaming a forge updates those repos. Deleting one
-unlinks them, leaving their existing remotes in place. Editing a host re-renders the remotes of
-the repos on it.
+Paste one or more URLs, one per line. `Ctrl+P` clones them, `Esc` backs out. Each one is a plain
+`git clone <url> <repos>/<namespace>/<repo>`, so its `origin` is the URL you pasted.
 
 ### Repo settings (`3`)
 
@@ -188,7 +142,6 @@ One form for the selected repo:
 - **Tag prefix** and **Tag suffix**: what goes around `MAJOR.MINOR.PATCH` in its release tags.
   `v` gives `v1.2.3`, `mypkg/v` gives `mypkg/v1.2.3`, a `-mypkg` suffix gives `1.2.3-mypkg`. The
   suffix field previews the latest tag and the next ones.
-- **Forge** and **Scheme**: `←`/`→` pick an option.
 
 `Enter` moves through the fields and saves on the last one; `Ctrl+s` saves from any field. `Esc`
 leaves without saving.
@@ -242,7 +195,6 @@ the app.
 ```json
 {
   "reposDir": "/home/you/Development",
-  "placeholderHost": "gitkeeper-placeholder",
   "tools": { "shell": "" },
   "ui": {
     "colors": {
@@ -250,39 +202,29 @@ the app.
       "light": { "main": "", "accent": "", "gray": "" }
     },
     "showFullPath": false,
-    "showForge": true,
     "showStats": true,
     "sortMode": "recent"
   },
-  "behavior": { "defaultProtocol": "https", "confirmDelete": true },
-  "forges": [
-    { "name": "github", "host": "github.com" },
-    { "name": "forgejo", "host": "fj.example.com" }
-  ],
+  "behavior": { "confirmDelete": true },
   "keybinds": [
     { "name": "lazygit", "keys": "ctrl+g", "command": "lazygit", "returnOnExit": true }
   ],
   "repos": {
-    "bkenks/myrepo": {
-      "forge": "forgejo",
-      "scheme": "https",
-      "tagPrefix": "v"
-    }
+    "bkenks/myrepo": { "tagPrefix": "v" }
   }
 }
 ```
 
 - `reposDir`: where repos live. `$GITKEEPER_REPOS` overrides it.
-- `placeholderHost`: the fake host in every repo's `origin`.
 - `tools.shell`: the shell `s` and keybinds use. File only; restart after changing it.
 - `ui.sortMode`: `recent`, `name-asc`, `name-desc`, or `namespace`.
 - `ui.colors`: three hex colors per terminal background. `main` is title bars and buttons,
   `accent` the selected row and highlights, `gray` text and borders. gitkeeper builds every other
   shade from these, so whatever you pick stays matched. Empty keeps the default (`#5F5FD7`,
   `#EE6FF8`, `#777777`).
-- `forges`, `keybinds`, `repos`: managed with `F`, `2` and `3`.
+- `keybinds`, `repos`: managed with `2` and `3`.
 
-Settings (`1`) covers the protocol, delete prompt, row display, sort and colors. `Enter` moves
+Settings (`1`) covers the delete prompt, row display, sort and colors. `Enter` moves
 through the fields and saves on the last one; `Ctrl+s` saves from any field; `Esc` leaves without
 saving.
 
@@ -293,8 +235,8 @@ Recent-use history for the sort is in `$XDG_DATA_HOME/gitkeeper/interactions.jso
 
 gitkeeper is Go on the [Charm](https://github.com/charmbracelet) stack: Bubbletea, Bubbles, Huh and
 Lipgloss. On launch it walks the repo directory to build the list. Cloning runs `git clone` on
-the real URL, then rewrites the repo to the placeholder remote. Keybinds hand the terminal to
-their command until it exits. Deleting removes the directory and any namespace directories left
+the URL you paste and leaves the remote as git set it up. Keybinds hand the terminal to their
+command until it exits. Deleting removes the directory and any namespace directories left
 empty. Errors show up in the footer instead of crashing the app.
 
 ## License

@@ -1,13 +1,10 @@
 // Package reposettings is the per-repo settings screen: the prefix and suffix
-// its version tags wrap around MAJOR.MINOR.PATCH, the forge it is linked to,
-// and the URL scheme. Submitting the form, or ctrl+s from any field, saves it
-// and re-renders the repo's placeholder origin and insteadOf rule; esc leaves
-// without saving.
+// its version tags wrap around MAJOR.MINOR.PATCH. Submitting the form, or
+// ctrl+s from any field, saves it; esc leaves without saving.
 package reposettings
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -32,14 +29,9 @@ type Model struct {
 }
 
 // New builds the screen for one repo. tags are its existing tags, for
-// previewing the tag format, and tagsErr is why they couldn't be read. A repo
-// with no scheme yet starts on the config default.
+// previewing the tag format, and tagsErr is why they couldn't be read.
 func New(cfg config.Config, repoKey string, tags []string, tagsErr error) *Model {
 	link := cfg.Repos[repoKey].Clone()
-	if link.Scheme == "" {
-		link.Scheme = cfg.Behavior.DefaultProtocol
-	}
-	link.Scheme = config.NormalizeScheme(link.Scheme)
 
 	m := &Model{
 		title:   "Repo Settings · " + repoKey,
@@ -48,7 +40,7 @@ func New(cfg config.Config, repoKey string, tags []string, tagsErr error) *Model
 		tags:    tags,
 		tagsErr: tagsErr,
 	}
-	fields := []huh.Field{
+	m.fields = []huh.Field{
 		huh.NewInput().Title("Tag prefix").
 			Description("Text before the version, e.g. v or mypkg/v.").
 			Value(&m.link.TagPrefix).Validate(validateAffix),
@@ -56,40 +48,10 @@ func New(cfg config.Config, repoKey string, tags []string, tagsErr error) *Model
 			DescriptionFunc(m.describeTags, &m.link).
 			Value(&m.link.TagSuffix).Validate(validateAffix),
 	}
-	m.fields = append(fields, m.forgeFields(cfg.Forges)...)
 	m.form = huh.NewForm(huh.NewGroup(m.fields...)).
 		WithKeyMap(styles.FormKeyMap()).WithShowHelp(false).WithTheme(styles.FormTheme)
 	m.resize()
 	return m
-}
-
-// forgeFields edit the repo's forge and scheme, or explain how to add a forge
-// when the registry is empty.
-func (m *Model) forgeFields(forges []config.Forge) []huh.Field {
-	if len(forges) == 0 {
-		return []huh.Field{huh.NewNote().Title("Forge").
-			Description("No forges registered. Press F on the repo list to add one.")}
-	}
-	options := make([]huh.Option[string], 0, len(forges)+2)
-	for _, forge := range forges {
-		options = append(options, huh.NewOption(forge.Name+" ("+forge.Host+")", forge.Name))
-	}
-	// Keep a forge missing from the registry selectable, so opening the screen
-	// doesn't silently relink the repo.
-	if m.link.Forge != "" && !slices.ContainsFunc(forges, func(f config.Forge) bool {
-		return f.Name == m.link.Forge
-	}) {
-		options = append(options, huh.NewOption(m.link.Forge+" (not in registry)", m.link.Forge))
-	}
-	options = append(options, huh.NewOption("none", ""))
-	return []huh.Field{
-		huh.NewSelect[string]().Title("Forge").Inline(true).
-			Description("Where fetch, pull and push go.").
-			Options(options...).Value(&m.link.Forge),
-		huh.NewSelect[string]().Title("Scheme").Inline(true).
-			Options(huh.NewOptions(config.SchemeHTTPS, config.SchemeSSH)...).
-			Value(&m.link.Scheme),
-	}
 }
 
 // describeTags previews the tags the current prefix and suffix produce,

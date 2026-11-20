@@ -53,7 +53,7 @@ Flags:
   -v, --version  show version
 
 Configuration:
-  All settings, the forge registry, and per-repo forge links live in a single
+  All settings, custom keybinds and per-repo settings live in a single
   $XDG_CONFIG_HOME/gitkeeper/config.json, by default ~/.config/gitkeeper/config.json
   (override the path with $GITKEEPER_CONFIG). Repos are cloned into
   <repos>/<namespace>/<repo>, where <repos> is $GITKEEPER_REPOS or else the

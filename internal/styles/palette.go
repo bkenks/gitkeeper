@@ -169,12 +169,6 @@ func rebuildStyles() {
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(Subdued)
 
-	FormBoxStyle = lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(MainText).
-		Padding(0, 1).
-		MarginTop(1)
-
 	DialogTitleStyle = lipgloss.NewStyle().
 		Background(Main).
 		Foreground(OnMain).

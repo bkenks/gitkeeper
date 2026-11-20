@@ -25,7 +25,7 @@ const (
 var SortModes = []SortMode{SortRecent, SortNameAsc, SortNameDesc, SortNamespace}
 
 // Sort is the mode the repo list is currently ordered by. It's package-level
-// mutable to match the app's other view-state globals (ShowForge, ShowStats).
+// mutable to match the app's other view-state globals (ShowStats, ShowFullPath).
 var Sort = SortRecent
 
 var sortLabels = map[SortMode]string{
