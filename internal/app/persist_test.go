@@ -21,65 +21,31 @@ func newPersistedApp(t *testing.T, cfg config.Config) *ModelManager {
 	return New(config.Load(), "test")
 }
 
-func taggedRepoConfig() config.Config {
+func linkedRepoConfig() config.Config {
 	cfg := config.Default()
 	cfg.Forges = []config.Forge{{Name: "github", Host: "github.com"}}
-	cfg.Repos["me/demo"] = config.RepoLink{
-		Forge: "github", TagPrefix: "v",
-	}
+	cfg.Repos["me/demo"] = config.RepoLink{Forge: "github"}
 	return cfg
 }
 
-func TestForgeRegistryEditsKeepRepoTagFormat(t *testing.T) {
-	m := newPersistedApp(t, taggedRepoConfig())
-
-	m.Update(events.ForgesChanged{
-		Forges: []config.Forge{{Name: "gh", Host: "github.com"}},
-		Repos:  map[string]config.RepoLink{"me/demo": {Forge: "gh"}},
-	})
-
-	link := config.Load().Repos["me/demo"]
-	if link.TagPrefix != "v" {
-		t.Errorf("tag format lost: %+v", link)
-	}
-	if link.Forge != "gh" {
-		t.Errorf("forge rename not applied: %+v", link)
-	}
-}
-
 func TestAppSaveKeepsEditWrittenByAnotherProcess(t *testing.T) {
-	cfg := taggedRepoConfig()
-	cfg.Repos["me/demo"] = config.RepoLink{Forge: "github"}
-	m := newPersistedApp(t, cfg)
+	m := newPersistedApp(t, linkedRepoConfig())
 
 	if _, err := config.Update(func(c *config.Config) {
-		link := c.Repos["me/demo"]
-		link.TagPrefix = "set elsewhere/v"
-		c.Repos["me/demo"] = link
+		c.Tools.Shell = "set elsewhere"
 	}); err != nil {
 		t.Fatal(err)
 	}
 	keybinds := []config.Keybind{{Name: "log", Keys: "ctrl+g", Command: "git log"}}
 	m.Update(events.KeybindsChanged{Keybinds: keybinds})
 
-	if got := config.Load().Repos["me/demo"].TagPrefix; got != "set elsewhere/v" {
-		t.Errorf("TagPrefix = %q, want the other process's write to survive", got)
-	}
-}
-
-func TestUnlinkingEveryForgeKeepsRepoTagFormat(t *testing.T) {
-	m := newPersistedApp(t, taggedRepoConfig())
-
-	m.Update(events.RepoSettingsChanged{Key: "me/demo", Link: config.RepoLink{TagPrefix: "v"}})
-
-	link, ok := config.Load().Repos["me/demo"]
-	if !ok || link.TagPrefix != "v" || link.Forge != "" {
-		t.Errorf("link = %+v ok=%v, want only the tag format kept", link, ok)
+	if got := config.Load().Tools.Shell; got != "set elsewhere" {
+		t.Errorf("Tools.Shell = %q, want the other process's write to survive", got)
 	}
 }
 
 func TestEmptyRepoSettingsRemoveTheRepoLink(t *testing.T) {
-	m := newPersistedApp(t, taggedRepoConfig())
+	m := newPersistedApp(t, linkedRepoConfig())
 
 	m.Update(events.RepoSettingsChanged{Key: "me/demo", Link: config.RepoLink{}})
 
@@ -88,21 +54,8 @@ func TestEmptyRepoSettingsRemoveTheRepoLink(t *testing.T) {
 	}
 }
 
-func TestRepoSettingsSaveTagFormat(t *testing.T) {
-	m := newPersistedApp(t, taggedRepoConfig())
-
-	m.Update(events.RepoSettingsChanged{Key: "me/demo", Link: config.RepoLink{
-		Forge: "github", TagPrefix: "mypkg/v", TagSuffix: "-x",
-	}})
-
-	link := config.Load().Repos["me/demo"]
-	if link.TagPrefix != "mypkg/v" || link.TagSuffix != "-x" {
-		t.Errorf("tag format = %q/%q, want it saved", link.TagPrefix, link.TagSuffix)
-	}
-}
-
 func TestRepoDeletedRemovesTheDeletedRepoLink(t *testing.T) {
-	cfg := taggedRepoConfig()
+	cfg := linkedRepoConfig()
 	cfg.Repos["me/other"] = config.RepoLink{Forge: "github"}
 	m := newPersistedApp(t, cfg)
 
@@ -143,7 +96,7 @@ func TestSettingsSaveDoesNotOverwriteUnparseableConfig(t *testing.T) {
 }
 
 func TestInitWarnsAboutClashingKeybinds(t *testing.T) {
-	cfg := taggedRepoConfig()
+	cfg := linkedRepoConfig()
 	cfg.Keybinds = []config.Keybind{
 		{Name: "shadow", Keys: "c", Command: "true"},
 		{Name: "first", Keys: "ctrl+g", Command: "true"},

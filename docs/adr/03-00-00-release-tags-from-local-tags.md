@@ -1,5 +1,10 @@
 # 03-00-00 — release tags bump the highest local tag and survive a failed push
 
+Removed. gitkeeper no longer tags releases: the `v` key, the tag screen and the
+per-repo tag prefix and suffix are gone. Old config files may still hold
+`tagPrefix`/`tagSuffix` keys; they're ignored on load and dropped on the next
+save. This record is kept for history.
+
 ## Context
 
 The repo list gained `v` to tag and push a repo's next major, minor or patch

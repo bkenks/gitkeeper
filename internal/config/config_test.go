@@ -56,6 +56,23 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	}
 }
 
+func TestLoadIgnoresRemovedTagFormatKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".gitkeeper.json")
+	t.Setenv("GITKEEPER_CONFIG", path)
+	old := `{"repos":{"me/demo":{"forge":"github","scheme":"ssh","tagPrefix":"v","tagSuffix":"-x"}}}`
+	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := Load()
+	if cfg.LoadFailed || len(cfg.Warnings) > 0 {
+		t.Fatalf("LoadFailed=%v warnings=%q", cfg.LoadFailed, cfg.Warnings)
+	}
+	if link := cfg.Repos["me/demo"]; link.Forge != "github" || link.Scheme != "ssh" {
+		t.Errorf("repo link = %+v, want forge and scheme kept", link)
+	}
+}
+
 func TestLoadMigratesMultiForgeLinks(t *testing.T) {
 	cases := map[string]struct {
 		link string

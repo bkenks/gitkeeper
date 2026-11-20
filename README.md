@@ -1,6 +1,6 @@
 # gitkeeper
 
-> Every repo on your machine in one TUI. Clone, browse, release, and push to several git forges
+> Every repo on your machine in one TUI. Clone, browse, and push to several git forges
 > without leaving the terminal.
 
 ![Go](https://img.shields.io/badge/Go-1.25.8+-00ADD8?style=flat&logo=go&logoColor=white)
@@ -27,7 +27,6 @@ searchable list of them. From that list you can:
 - clone repos, pull all of them at once, or delete one
 - open a shell in a repo or copy its path
 - bind any key to any command: lazygit, your editor, Claude Code, whatever
-- tag and push the next major, minor or patch release
 - push to several forges at once and pick which one you fetch from
 
 It's plain `git` underneath, with no `ghq`. The only requirement is [git](https://git-scm.com/).
@@ -122,12 +121,11 @@ The first launch writes `~/.config/gitkeeper/config.json` and asks where your re
 | `S` | Cycle the **sort**: recent, name a-z, name z-a, namespace |
 | `g` | Show or hide the **forge label** |
 | `t` | Show or hide **git stats** |
-| `v` | **Tag and push** the repo's next version |
 | `F` | Manage the **forge registry** |
 | `d` | **Delete** the repo |
 | `1` | **Settings** |
 | `2` | **Custom keybinds** |
-| `3` | **Repo settings**: tag format, forge, scheme |
+| `3` | **Repo settings**: forge, scheme |
 | `Esc` | Clear the filter. `Esc` is back on every screen and never quits |
 | `q` / `Ctrl+C` | Quit |
 
@@ -185,22 +183,10 @@ the repos on it.
 
 One form for the selected repo:
 
-- **Tag prefix** and **Tag suffix**: what goes around `MAJOR.MINOR.PATCH` in its release tags.
-  `v` gives `v1.2.3`, `mypkg/v` gives `mypkg/v1.2.3`, a `-mypkg` suffix gives `1.2.3-mypkg`. The
-  suffix field previews the latest tag and the next ones.
 - **Forge** and **Scheme**: `←`/`→` pick an option.
 
 `Enter` moves through the fields and saves on the last one; `Ctrl+s` saves from any field. `Esc`
 leaves without saving.
-
-### Tag version (`v`)
-
-Pick patch, minor or major. Each option shows the tag it'll make: the repo's highest local tag in
-its tag format, bumped, or bumped from `0.0.0` if there isn't one. Confirm, and gitkeeper makes an
-annotated tag at `HEAD` and pushes just that tag to `origin`.
-
-- If the push fails, the tag stays local. Retry with `git push origin <tag>`.
-- Tags are read locally, so `git fetch --tags` first if someone else might have released.
 
 ### Custom keybinds (`2`)
 
@@ -265,8 +251,7 @@ the app.
   "repos": {
     "bkenks/myrepo": {
       "forge": "forgejo",
-      "scheme": "https",
-      "tagPrefix": "v"
+      "scheme": "https"
     }
   }
 }

@@ -81,14 +81,14 @@ type Forge struct {
 
 // RepoLink records which forge hosts a managed repo. Forge is the registry
 // forge the placeholder insteadOf rewrite resolves to, so fetch, pull and push
-// all go there. Scheme is the URL scheme used for that repo. TagPrefix and
-// TagSuffix wrap the version in the repo's release tags.
+// all go there. Scheme is the URL scheme used for that repo.
+//
+// Files written by older versions may also hold tagPrefix/tagSuffix keys from
+// the removed release-tagging feature; they're ignored on load and dropped on
+// the next Save.
 type RepoLink struct {
 	Forge  string `json:"forge,omitempty"`
 	Scheme string `json:"scheme"`
-
-	TagPrefix string `json:"tagPrefix,omitempty"`
-	TagSuffix string `json:"tagSuffix,omitempty"`
 
 	// The Legacy fields hold older multi-forge schemas: upstreams/origin, and
 	// before that forges/primary. migrateRepoLink folds them into Forge and
@@ -115,17 +115,16 @@ func (l *RepoLink) ToggleScheme() {
 	}
 }
 
-// WithForgeLink returns l with Forge and Scheme taken from src, keeping l's
-// tag format.
+// WithForgeLink returns l with Forge and Scheme taken from src.
 func (l RepoLink) WithForgeLink(src RepoLink) RepoLink {
 	l.Forge = src.Forge
 	l.Scheme = src.Scheme
 	return l
 }
 
-// IsEmpty reports whether the link records neither a forge nor a tag format.
+// IsEmpty reports whether the link records no forge.
 func (l RepoLink) IsEmpty() bool {
-	return l.Forge == "" && l.TagPrefix == "" && l.TagSuffix == ""
+	return l.Forge == ""
 }
 
 // NormalizeScheme maps any scheme string to SchemeSSH or SchemeHTTPS.

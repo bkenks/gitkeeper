@@ -1,7 +1,6 @@
 package reposettings
 
 import (
-	"errors"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -39,8 +38,8 @@ func linkedConfig() config.Config {
 	return cfg
 }
 
-func newTestModel(cfg config.Config, tags []string) *Model {
-	m := New(cfg, "me/demo", tags, nil)
+func newTestModel(cfg config.Config) *Model {
+	m := New(cfg, "me/demo")
 	press(m, m.Init())
 	return m
 }
@@ -59,26 +58,18 @@ func submit(t *testing.T, m *Model) config.RepoLink {
 	return config.RepoLink{}
 }
 
-func TestSubmitSavesTagFormatAndKeepsForgeLinks(t *testing.T) {
-	m := newTestModel(linkedConfig(), nil)
-	formtest.Type(m, " mypkg/v ")
-	press(m, enterKey)
-	formtest.Type(m, "-x")
+func TestSubmitKeepsForgeLinks(t *testing.T) {
+	m := newTestModel(linkedConfig())
 
 	link := submit(t, m)
 
-	if link.TagPrefix != "mypkg/v" || link.TagSuffix != "-x" {
-		t.Errorf("tag format = %q/%q, want trimmed mypkg/v and -x", link.TagPrefix, link.TagSuffix)
-	}
 	if link.Forge != "github" || link.Scheme != config.SchemeSSH {
 		t.Errorf("forge links = %+v, want them unchanged", link)
 	}
 }
 
 func TestChangingForgeRelinksRepo(t *testing.T) {
-	m := newTestModel(linkedConfig(), nil)
-	press(m, enterKey)
-	press(m, enterKey)
+	m := newTestModel(linkedConfig())
 	press(m, rightKey)
 
 	if link := submit(t, m); link.Forge != "forgejo" {
@@ -89,38 +80,24 @@ func TestChangingForgeRelinksRepo(t *testing.T) {
 func TestForgeMissingFromRegistryStaysSelected(t *testing.T) {
 	cfg := linkedConfig()
 	cfg.Repos["me/demo"] = config.RepoLink{Forge: "gone"}
-	m := newTestModel(cfg, nil)
+	m := newTestModel(cfg)
 
 	if link := submit(t, m); link.Forge != "gone" {
 		t.Errorf("link = %+v, want the unregistered forge kept", link)
 	}
 }
 
-func TestInvalidPrefixBlocksSubmit(t *testing.T) {
-	m := newTestModel(linkedConfig(), nil)
-	formtest.Type(m, "my pkg/")
+func TestEmptyRegistryStillSubmits(t *testing.T) {
+	m := newTestModel(config.Default())
 
-	for range 10 {
-		for _, msg := range press(m, enterKey) {
-			if _, ok := msg.(events.RepoSettingsChanged); ok {
-				t.Fatal("saved a prefix git can't use in a tag")
-			}
-		}
-	}
-}
-
-func TestEmptyRegistryStillSavesTagFormat(t *testing.T) {
-	m := newTestModel(config.Default(), nil)
-	formtest.Type(m, "v")
-
-	if link := submit(t, m); link.TagPrefix != "v" || link.Forge != "" {
-		t.Errorf("link = %+v, want only the prefix set", link)
+	if link := submit(t, m); link.Forge != "" {
+		t.Errorf("link = %+v, want no forge", link)
 	}
 }
 
 func TestEscLeavesWithoutSaving(t *testing.T) {
-	m := newTestModel(linkedConfig(), nil)
-	formtest.Type(m, "v")
+	m := newTestModel(linkedConfig())
+	press(m, rightKey)
 
 	emitted := press(m, escKey)
 
@@ -132,29 +109,9 @@ func TestEscLeavesWithoutSaving(t *testing.T) {
 	}
 }
 
-func TestDescribeTagsPreviewsNextVersions(t *testing.T) {
-	cases := []struct {
-		prefix string
-		tags   []string
-		err    error
-		want   string
-	}{
-		{"v", []string{"v1.2.3", "v1.0.0"}, nil, "Latest v1.2.3. Next v1.2.4 / v1.3.0 / v2.0.0"},
-		{"v", []string{"1.2.3"}, nil, "No tags in this format yet. Next v0.0.1 / v0.1.0 / v1.0.0"},
-		{"", nil, errors.New("boom"), "Tags look like 1.2.3. Couldn't read this repo's tags: boom"},
-	}
-	for _, c := range cases {
-		m := New(config.Default(), "me/demo", c.tags, c.err)
-		m.link.TagPrefix = c.prefix
-		if got := m.describeTags(); got != c.want {
-			t.Errorf("describeTags = %q, want %q", got, c.want)
-		}
-	}
-}
-
 func TestSaveKeySavesFromAnyField(t *testing.T) {
-	m := newTestModel(linkedConfig(), nil)
-	formtest.Type(m, "v")
+	m := newTestModel(linkedConfig())
+	press(m, rightKey)
 
 	emitted := press(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 
@@ -162,7 +119,7 @@ func TestSaveKeySavesFromAnyField(t *testing.T) {
 		t.Fatal("ctrl+s did not save")
 	}
 	changed, ok := emitted[0].(events.RepoSettingsChanged)
-	if !ok || changed.Link.TagPrefix != "v" || changed.Link.Forge != "github" {
-		t.Errorf("emitted %v, want RepoSettingsChanged with prefix v and forge github", emitted)
+	if !ok || changed.Link.Forge != "forgejo" {
+		t.Errorf("emitted %v, want RepoSettingsChanged with forge forgejo", emitted)
 	}
 }
