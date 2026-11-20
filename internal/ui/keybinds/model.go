@@ -258,9 +258,9 @@ func (m *Model) View() tea.View {
 			title = "Edit Keybind"
 		}
 	}
-	var formKeys []key.Binding
+	formKeys := []key.Binding{styles.BackKey}
 	if m.purpose == purposeEdit {
-		formKeys = append(formKeys, styles.SaveKey)
+		formKeys = []key.Binding{styles.SaveKey, styles.BackKey}
 	}
 	rows := []string{styles.RenderFormScreen(title, m.form, formKeys...)}
 	if m.purpose == purposeEdit {

@@ -1,12 +1,14 @@
 package keybinds
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bkenks/gitkeeper/internal/config"
 	"github.com/bkenks/gitkeeper/internal/events"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func newTestModel() *Model {
@@ -190,5 +192,44 @@ func TestSaveKeyNeedsEveryFieldValid(t *testing.T) {
 	want := config.Keybind{Name: "Tests", Keys: "ctrl+t", Command: "go test ./..."}
 	if got := m.keybinds[len(m.keybinds)-1]; got != want {
 		t.Errorf("saved %+v, want %+v", got, want)
+	}
+}
+
+func TestSaveKeySavesAnEditFromAnyField(t *testing.T) {
+	m := newTestModel()
+
+	press(m, tea.KeyPressMsg{Code: 'e', Text: "e"})
+	for _, r := range " -p" {
+		press(m, tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	changed := press(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+
+	if len(changed) != 1 {
+		t.Fatalf("form emitted %d KeybindsChanged, want 1 (form open: %v)", len(changed), m.form != nil)
+	}
+	if got := m.keybinds[0]; got.Name != "Git log -p" || got.Keys != "ctrl+l" {
+		t.Errorf("saved %+v, want the renamed keybind on its own keys", got)
+	}
+}
+
+func TestFormHelpShowsSaveAndBack(t *testing.T) {
+	m := newTestModel()
+
+	press(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
+	help := ansi.Strip(m.View().Content)
+	for _, want := range []string{"ctrl+s save", "esc back"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("keybind form lacks %q:\n%s", want, help)
+		}
+	}
+
+	press(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	press(m, deleteKey)
+	help = ansi.Strip(m.View().Content)
+	if !strings.Contains(help, "esc back") {
+		t.Errorf("delete prompt lacks %q:\n%s", "esc back", help)
+	}
+	if strings.Contains(help, "ctrl+s") {
+		t.Errorf("delete prompt offers ctrl+s, which has nothing to save:\n%s", help)
 	}
 }

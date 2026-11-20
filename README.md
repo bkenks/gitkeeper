@@ -157,7 +157,7 @@ Letters do things, numbers open settings screens. The sort you pick is saved.
 ### Clone
 
 Paste one or more URLs, or press `Ctrl+T` to clone every repo in a namespace on one forge (`Tab`
-picks the forge). `Ctrl+P` goes, `Esc` backs out. Then gitkeeper asks for each repo's forge,
+picks the forge). `Ctrl+S` (or `Ctrl+P`) goes, `Esc` backs out. Then gitkeeper asks for each repo's forge,
 starting on the one matching its URL:
 
 | Key | Action |
@@ -209,6 +209,8 @@ annotated tag at `HEAD` and pushes just that tag to `origin`.
 | `n` | New keybind |
 | `e` | Edit it |
 | `Ctrl+\` | Delete it |
+| `↑` / `↓` | Move between the form's fields (`Enter` also moves on, and saves on the last one) |
+| `←` / `→` | Flip the form's yes/no toggle |
 | `Ctrl+s` | Save the form from any field |
 | `Esc` | Back, or cancel the form |
 
@@ -282,9 +284,9 @@ the app.
   `#EE6FF8`, `#777777`).
 - `forges`, `keybinds`, `repos`: managed with `F`, `2` and `3`.
 
-Settings (`1`) covers the protocol, delete prompt, row display, sort and colors. `Enter` moves
-through the fields and saves on the last one; `Ctrl+s` saves from any field; `Esc` leaves without
-saving.
+Settings (`1`) covers the protocol, delete prompt, row display, sort and colors. `↑`/`↓` move
+between the fields and `←`/`→` pick an option. `Enter` also moves on and saves on the last field;
+`Ctrl+s` saves from any field; `Esc` leaves without saving.
 
 Recent-use history for the sort is in `$XDG_DATA_HOME/gitkeeper/interactions.json`
 (`~/.local/share/gitkeeper/interactions.json` by default).

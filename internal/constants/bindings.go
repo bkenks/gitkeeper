@@ -209,7 +209,10 @@ var ConfirmKeyMap = confirmKeyMap{
 	Right: key.NewBinding(
 		key.WithKeys("right", "l"),
 	),
+	// Move carries Left and Right's keys only so help shows it: help hides a
+	// binding without keys.
 	Move: key.NewBinding(
+		key.WithKeys("left", "h", "right", "l"),
 		key.WithHelp("←/→", "select"),
 	),
 	Activate: key.NewBinding(
@@ -254,9 +257,10 @@ var CloneRepoKeyMap = cloneRepoKeyMap{
 		key.WithKeys("esc"),
 		key.WithHelp("esc", "back"),
 	),
+	// Proceed takes ctrl+s, the save key on every form, and keeps ctrl+p.
 	Proceed: key.NewBinding(
-		key.WithKeys("ctrl+p"),
-		key.WithHelp("ctrl+p", "proceed"),
+		key.WithKeys("ctrl+s", "ctrl+p"),
+		key.WithHelp("ctrl+s", "proceed"),
 	),
 	ToggleMode: key.NewBinding(
 		key.WithKeys("ctrl+t"),

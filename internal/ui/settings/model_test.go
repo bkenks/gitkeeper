@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -8,6 +9,7 @@ import (
 	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/events"
 	"github.com/bkenks/gitkeeper/internal/ui/formtest"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestValidateColor(t *testing.T) {
@@ -135,5 +137,32 @@ func TestSaveKeyChecksFieldsNotYetVisited(t *testing.T) {
 	}
 	if err := m.form.GetFocusedField().Error(); err != nil {
 		t.Errorf("focused field shows %v, want the error on the light accent only", err)
+	}
+}
+
+func TestArrowsMoveBetweenFields(t *testing.T) {
+	m := newTestModel(t)
+
+	press(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	press(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	if m.form.GetFocusedField() != m.fields[2] {
+		t.Fatal("↓ twice did not focus the third field")
+	}
+	press(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.form.GetFocusedField() != m.fields[1] {
+		t.Error("↑ did not focus the previous field")
+	}
+}
+
+func TestHelpShowsArrowsSaveAndBack(t *testing.T) {
+	m := newTestModel(t)
+	press(m, enterKey)
+
+	help := ansi.Strip(m.View().Content)
+
+	for _, want := range []string{"↑ prev", "↓ next", "ctrl+s save", "esc back"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("view lacks %q:\n%s", want, help)
+		}
 	}
 }
