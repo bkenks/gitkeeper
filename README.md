@@ -130,8 +130,8 @@ Letters do things, numbers open settings screens. The sort you pick is saved.
 
 ### Clone
 
-Paste one or more URLs, one per line. `Ctrl+P` clones them, `Esc` backs out. Each one is a plain
-`git clone <url> <repos>/<namespace>/<repo>`, so its `origin` is the URL you pasted.
+Paste one or more URLs, one per line. `Ctrl+S` (or `Ctrl+P`) clones them, `Esc` backs out. Each one
+is a plain `git clone <url> <repos>/<namespace>/<repo>`, so its `origin` is the URL you pasted.
 
 ### Repo settings (`3`)
 
@@ -145,6 +145,8 @@ Per-repo settings will live here. The screen is under construction and has nothi
 | `n` | New keybind |
 | `e` | Edit it |
 | `Ctrl+\` | Delete it |
+| `↑` / `↓` | Move between the form's fields (`Enter` also moves on, and saves on the last one) |
+| `←` / `→` | Flip the form's yes/no toggle |
 | `Ctrl+s` | Save the form from any field |
 | `Esc` | Back, or cancel the form |
 
@@ -204,9 +206,9 @@ the app.
   `#EE6FF8`, `#777777`).
 - `keybinds`: managed with `2`.
 
-Settings (`1`) covers the delete prompt, row display, sort and colors. `Enter` moves
-through the fields and saves on the last one; `Ctrl+s` saves from any field; `Esc` leaves without
-saving.
+Settings (`1`) covers the delete prompt, row display, sort and colors. `↑`/`↓` move between the
+fields and `←`/`→` pick an option. `Enter` also moves on and saves on the last field; `Ctrl+s`
+saves from any field; `Esc` leaves without saving.
 
 Recent-use history for the sort is in `$XDG_DATA_HOME/gitkeeper/interactions.json`
 (`~/.local/share/gitkeeper/interactions.json` by default).

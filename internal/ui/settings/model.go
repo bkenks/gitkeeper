@@ -129,5 +129,5 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) resize() { m.form = styles.FitForm(m.form, title) }
 
 func (m *Model) View() tea.View {
-	return tea.NewView(styles.RenderFormScreen(title, m.form, styles.SaveKey))
+	return tea.NewView(styles.RenderFormScreen(title, m.form, styles.SaveKey, styles.BackKey))
 }

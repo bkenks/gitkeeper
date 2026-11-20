@@ -7,7 +7,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/bkenks/gitkeeper/internal/constants"
+	"github.com/bkenks/gitkeeper/internal/events"
 	"github.com/bkenks/gitkeeper/internal/styles"
+	"github.com/bkenks/gitkeeper/internal/ui/formtest"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func newSizedModel(t *testing.T, width, height int) *Model {
@@ -59,5 +62,39 @@ func TestViewStartsWithTitleAndFillsHeight(t *testing.T) {
 	}
 	if got := m.textarea.Height(); got != height {
 		t.Errorf("textarea is %d rows, want the %d rows left under header and footer", got, height)
+	}
+}
+
+func TestSaveKeyAndCtrlPCloneThePastedURLs(t *testing.T) {
+	for name, proceed := range map[string]tea.KeyPressMsg{
+		"ctrl+s": {Code: 's', Mod: tea.ModCtrl},
+		"ctrl+p": {Code: 'p', Mod: tea.ModCtrl},
+	} {
+		m := newSizedModel(t, 80, 30)
+		m.Update(tea.PasteMsg{Content: "git@a:x/one.git\ngit@a:x/two.git"})
+
+		emitted := formtest.Press(m, proceed, func(msg tea.Msg) bool {
+			_, ok := msg.(events.StartRepoClone)
+			return ok
+		})
+
+		if len(emitted) != 1 {
+			t.Fatalf("%s emitted %v, want one StartRepoClone", name, emitted)
+		}
+		if got := emitted[0].(events.StartRepoClone).RepoUrls; len(got) != 2 {
+			t.Errorf("%s cloned %v, want the two pasted URLs", name, got)
+		}
+	}
+}
+
+func TestFooterShowsSaveKeyAndBack(t *testing.T) {
+	m := newSizedModel(t, 80, 30)
+
+	footer := ansi.Strip(m.View().Content)
+
+	for _, want := range []string{"ctrl+s proceed", "esc back"} {
+		if !strings.Contains(footer, want) {
+			t.Errorf("view lacks %q", want)
+		}
 	}
 }

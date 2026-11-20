@@ -115,11 +115,11 @@ func colorFormFields(f *huh.FieldStyles) {
 	f.TextInput.Prompt = f.TextInput.Prompt.Foreground(Accent)
 }
 
-// FormKeyMap is huh's default key map with esc cancelling the form, ↑/↓
+// FormKeyMap is huh's default key map with BackKey cancelling the form, ↑/↓
 // moving between fields and ←/→ moving between a select's options.
 func FormKeyMap() *huh.KeyMap {
 	keys := huh.NewDefaultKeyMap()
-	keys.Quit = key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel"))
+	keys.Quit = BackKey
 
 	keys.Input.Prev, keys.Input.Next = formPrevKey(), formNextKey()
 	keys.Confirm.Prev, keys.Confirm.Next = formPrevKey(), formNextKey()
@@ -134,7 +134,7 @@ func FormKeyMap() *huh.KeyMap {
 }
 
 func formPrevKey() key.Binding {
-	return key.NewBinding(key.WithKeys("up"), key.WithHelp("↑", "back"))
+	return key.NewBinding(key.WithKeys("up"), key.WithHelp("↑", "prev"))
 }
 
 func formNextKey() key.Binding {
@@ -151,6 +151,11 @@ func formOptionNextKey() key.Binding {
 
 // SaveKey saves a form from whichever field has focus.
 var SaveKey = key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "save"))
+
+// BackKey leaves a form without saving. FormKeyMap makes it the form's quit
+// key; huh leaves quit out of a field's help, so screens pass it to
+// RenderFormScreen.
+var BackKey = key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"))
 
 // UpdateForm passes msg to form, whose fields are fields, saving the form
 // instead when msg is SaveKey.

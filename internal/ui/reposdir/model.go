@@ -1,6 +1,7 @@
 // Package reposdir is the screen that makes the user choose where repos live.
 // The app shows it in place of the repo list whenever the repo directory is
-// unset or missing, and it can only be left by choosing one or quitting.
+// unset or missing, and it can only be left by choosing one or quitting. Enter
+// or ctrl+s chooses the typed directory; ctrl+c quits.
 package reposdir
 
 import (
@@ -16,9 +17,13 @@ import (
 
 const title = "Repo directory"
 
+// quitKey takes the place of the form's esc: there is no screen to go back to.
+var quitKey = key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit"))
+
 type Model struct {
-	form *huh.Form
-	dir  string
+	form   *huh.Form
+	fields []huh.Field
+	dir    string
 }
 
 // New builds the prompt, explaining problem and pre-filling the current repo
@@ -26,13 +31,15 @@ type Model struct {
 func New(cfg config.Config, problem error) *Model {
 	m := &Model{dir: cfg.RepoRoot()}
 	formKeys := styles.FormKeyMap()
-	formKeys.Quit = key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit"))
-	m.form = huh.NewForm(huh.NewGroup(
+	formKeys.Quit = quitKey
+	m.fields = []huh.Field{
 		huh.NewInput().Title("Where should gitkeeper keep your repos?").
 			Description(describe(problem)).
 			Placeholder("~/Development").
 			Value(&m.dir).Validate(validate),
-	)).WithKeyMap(formKeys).WithShowHelp(false).WithTheme(styles.FormTheme)
+	}
+	m.form = huh.NewForm(huh.NewGroup(m.fields...)).
+		WithKeyMap(formKeys).WithShowHelp(false).WithTheme(styles.FormTheme)
 	m.resize()
 	return m
 }
@@ -57,10 +64,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resize()
 	}
 
-	model, cmd := m.form.Update(msg)
-	if form, ok := model.(*huh.Form); ok {
-		m.form = form
-	}
+	var cmd tea.Cmd
+	m.form, cmd = styles.UpdateForm(m.form, m.fields, msg)
 
 	switch m.form.State {
 	case huh.StateAborted:
@@ -74,4 +79,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) resize() { m.form = styles.FitForm(m.form, title) }
 
-func (m *Model) View() tea.View { return tea.NewView(styles.RenderFormScreen(title, m.form)) }
+func (m *Model) View() tea.View {
+	return tea.NewView(styles.RenderFormScreen(title, m.form, styles.SaveKey, quitKey))
+}
