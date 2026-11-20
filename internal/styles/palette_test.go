@@ -163,7 +163,7 @@ func TestDefaultPaletteAppliedAtInit(t *testing.T) {
 	if Main != lipgloss.Color(DefaultPalette.Main.Hex()) {
 		t.Error("package colors aren't the default palette before Apply is called")
 	}
-	if FormBoxStyle.GetBorderTopForeground() == nil {
+	if DialogStyle.GetBorderTopForeground() == nil {
 		t.Error("palette styles are unset until Apply is called")
 	}
 }

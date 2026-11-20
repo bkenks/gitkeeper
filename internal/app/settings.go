@@ -20,7 +20,6 @@ func (m *ModelManager) applySettings(edited config.Config) tea.Cmd {
 		c.Behavior = edited.Behavior
 		c.UI.Colors = edited.UI.Colors
 		c.UI.ShowFullPath = edited.UI.ShowFullPath
-		c.UI.ShowForge = edited.UI.ShowForge
 		c.UI.ShowStats = edited.UI.ShowStats
 		c.UI.SortMode = edited.UI.SortMode
 	})
@@ -38,8 +37,6 @@ func (m *ModelManager) showSettings(prev config.UI) tea.Cmd {
 	ui := m.cfg.UI
 	domain.ShowFullPath = ui.ShowFullPath
 	domain.ShowStats = ui.ShowStats
-	domain.ShowForge = ui.ShowForge
-	m.main.SyncForgeVisibility()
 
 	var cmds []tea.Cmd
 	if ui.SortMode != prev.SortMode {

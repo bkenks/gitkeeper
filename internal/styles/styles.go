@@ -76,10 +76,6 @@ var (
 	DialogStyle      lipgloss.Style
 	DialogTitleStyle lipgloss.Style
 
-	// FormBoxStyle frames the inline add/edit forms on the forge screens so the
-	// "you're in edit mode" state reads clearly against the list above it.
-	FormBoxStyle lipgloss.Style
-
 	DialogHelpStyle = lipgloss.NewStyle()
 
 	DialogSubtitleStyle = lipgloss.NewStyle().
@@ -130,18 +126,6 @@ func newHelpModel() help.Model {
 	h.Styles.FullSeparator = key
 	return h
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// Selection-list helpers
-//
-// Glyphs for the selection screens (forge select) — encoded in each list item's title so the bubbles default
-// delegate handles the row/selection styling. Subtle renders the small
-// muted labels those screens draw beneath their lists.
-
-const (
-	GlyphCheckOn  = "◉"
-	GlyphCheckOff = "○"
-)
 
 // Subtle renders muted secondary text (input labels, hints). It's a function
 // so it reads the current palette after styles.Apply changes it.

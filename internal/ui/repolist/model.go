@@ -33,16 +33,11 @@ type Model struct {
 	spinner   spinner.Model
 }
 
-// newDelegate builds the list row renderer, sized for whether the "forge:"
-// line is currently shown: height 3 fits name + namespace + forge line, height
-// 2 when the forge label is hidden.
+// newDelegate builds the list row renderer: two lines, the name and then the
+// namespace with any git stats.
 func newDelegate() list.DefaultDelegate {
 	d := styles.NewDelegate()
-	if domain.ShowForge {
-		d.SetHeight(3)
-	} else {
-		d.SetHeight(2)
-	}
+	d.SetHeight(2)
 	return d
 }
 
@@ -207,13 +202,6 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
 		cmds = append(cmds, recordInteraction(repo.Path),
 			commands.OpenTagReleaseCmd(repo.Path, repo.AbsPath))
 
-	case key.Matches(msg, constants.RepoListKeyMap.Registry):
-		cmds = append(cmds, commands.SetState(domain.StateForgeRegistry))
-
-	case key.Matches(msg, constants.RepoListKeyMap.ToggleForge):
-		domain.ShowForge = !domain.ShowForge
-		m.List.SetDelegate(newDelegate())
-
 	case key.Matches(msg, constants.RepoListKeyMap.ToggleStats):
 		domain.ShowStats = !domain.ShowStats
 
@@ -306,11 +294,6 @@ func (m *Model) applySize() {
 	m.List.SetSize(w, h)
 	m.progress.SetWidth(styles.ProgressBarWidth(w))
 }
-
-// SyncForgeVisibility re-applies the row delegate so a change in
-// domain.ShowForge (made outside the list, e.g. from settings) takes effect on
-// the row height next render.
-func (m *Model) SyncForgeVisibility() { m.List.SetDelegate(newDelegate()) }
 
 // Restyle re-applies the current styles after styles.Apply changed them, such
 // as new colors saved from settings.

@@ -1,45 +1,23 @@
 package clonerepos
 
 import (
-	"fmt"
-	"strings"
-
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/bkenks/gitkeeper/internal/commands"
-	"github.com/bkenks/gitkeeper/internal/config"
 	"github.com/bkenks/gitkeeper/internal/constants"
 	"github.com/bkenks/gitkeeper/internal/domain"
-	"github.com/bkenks/gitkeeper/internal/events"
 	"github.com/bkenks/gitkeeper/internal/styles"
 )
 
-type mode int
-
-const (
-	modeURLs mode = iota
-	modeNamespace
-)
-
 type Model struct {
-	mode mode
-
 	textarea  textarea.Model
 	adjHeight int
 	adjWidth  int
-
-	forges   []config.Forge
-	forgeIdx int
-	nsInput  textinput.Model
-	fetching bool
-
-	err error
 }
 
-func New(cfg config.Config) *Model {
+func New() *Model {
 	wBuffer, hBuffer := sizeBuffer()
 
 	ti := styles.NewTextArea()
@@ -48,15 +26,8 @@ func New(cfg config.Config) *Model {
 	ti.SetHeight(hBuffer)
 	ti.SetWidth(wBuffer)
 
-	ns := styles.NewTextInput()
-	ns.Placeholder = "org-or-user"
-	ns.CharLimit = 100
-	ns.SetWidth(wBuffer)
-
 	return &Model{
 		textarea:  ti,
-		forges:    cfg.Forges,
-		nsInput:   ns,
 		adjHeight: hBuffer,
 		adjWidth:  wBuffer,
 	}
@@ -72,169 +43,64 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		wBuffer, hBuffer := sizeBuffer()
 		m.textarea.SetWidth(wBuffer)
 		m.textarea.SetHeight(hBuffer)
-		m.nsInput.SetWidth(wBuffer)
-		return m, nil
-
-	case events.NamespaceCloneFailed:
-		m.fetching = false
-		m.err = msg.Err
 		return m, nil
 
 	case tea.PasteMsg:
-		return m, m.updateFocusedInput(msg)
+		return m, m.updateTextarea(msg)
 
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, constants.CloneRepoKeyMap.Exit):
 			return m, commands.SetState(domain.StateMain)
-		case key.Matches(msg, constants.CloneRepoKeyMap.ToggleMode):
-			m.toggleMode()
-			return m, nil
+		case key.Matches(msg, constants.CloneRepoKeyMap.Proceed):
+			return m, commands.StartCloneReposCmd(m.textarea.Value())
 		}
-
-		if m.mode == modeNamespace {
-			return m.updateNamespace(msg)
-		}
-		return m.updateURLs(msg)
+		return m, m.updateTextarea(msg)
 	}
 
 	return m, nil
 }
 
-func (m *Model) toggleMode() {
-	if m.mode == modeURLs {
-		m.mode = modeNamespace
-		m.textarea.Blur()
-		m.nsInput.Focus()
-	} else {
-		m.mode = modeURLs
-		m.nsInput.Blur()
-		m.textarea.Focus()
-	}
-	m.err = nil
-}
-
-func (m *Model) updateURLs(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if key.Matches(msg, constants.CloneRepoKeyMap.Proceed) {
-		return m, commands.StartCloneReposCmd(m.textarea.Value())
-	}
-	return m, m.updateFocusedInput(msg)
-}
-
-func (m *Model) updateNamespace(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch {
-	case key.Matches(msg, constants.CloneRepoKeyMap.CycleForge):
-		if len(m.forges) > 0 {
-			m.forgeIdx = (m.forgeIdx + 1) % len(m.forges)
-			m.err = nil
-		}
-		return m, nil
-	case key.Matches(msg, constants.CloneRepoKeyMap.Proceed):
-		return m.startFetch()
-	}
-	return m, m.updateFocusedInput(msg)
-}
-
-func (m *Model) updateFocusedInput(msg tea.Msg) tea.Cmd {
+func (m *Model) updateTextarea(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
-	if m.mode == modeNamespace {
-		m.nsInput, cmd = m.nsInput.Update(msg)
-	} else {
-		m.textarea, cmd = m.textarea.Update(msg)
-	}
+	m.textarea, cmd = m.textarea.Update(msg)
 	return cmd
 }
 
-func (m *Model) startFetch() (tea.Model, tea.Cmd) {
-	if m.fetching {
-		return m, nil
-	}
-	if len(m.forges) == 0 {
-		m.err = fmt.Errorf("no forges registered — add one first (F)")
-		return m, nil
-	}
-	namespace := strings.TrimSpace(m.nsInput.Value())
-	if namespace == "" {
-		m.err = fmt.Errorf("enter a namespace/org name")
-		return m, nil
-	}
-	m.err = nil
-	m.fetching = true
-	forge := m.forges[m.forgeIdx]
-	return m, commands.ListNamespaceReposCmd(forge, namespace)
-}
-
-func headerView(mode mode) string {
-	sub := "paste repository URLs here"
-	if mode == modeNamespace {
-		sub = "clone every repo in a namespace/org"
-	}
+func headerView() string {
 	// The shared MenuTitle and MenuSubStyle carry vertical margins that other
 	// screens use to breathe; this screen gives every row to the textarea, so
 	// it lays the two lines flush instead. Derived per render so a palette
 	// change re-colors them.
-	title := lipgloss.JoinVertical(
+	return lipgloss.JoinVertical(
 		lipgloss.Left,
 		styles.MenuTitle.Margin(0, 0, 0, 2).Render("Repository Clone"),
-		styles.MenuSubStyle.Margin(0, 0, 0, 2).Render(sub),
+		styles.MenuSubStyle.Margin(0, 0, 0, 2).Render("paste repository URLs here"),
 	)
-	return title
 }
 
-func footerView(mode mode) string {
-	binds := constants.CloneRepoKeyMap.HelpBinds(constants.Short)()
-	if mode == modeNamespace {
-		binds = append(binds, constants.CloneRepoKeyMap.CycleForge)
-	}
+func footerView() string {
 	// MenuHelpStyle's top margin separates the help line on other screens;
 	// this screen keeps the footer flush so the textarea gets the row.
-	return styles.MenuHelpStyle.Margin(0, 0, 0, 2).Render(domain.FormatBindingsInline(func() []key.Binding { return binds }))
+	return styles.MenuHelpStyle.Margin(0, 0, 0, 2).Render(
+		domain.FormatBindingsInline(constants.CloneRepoKeyMap.HelpBinds(constants.Short)))
 }
 
 func sizeBuffer() (w, h int) {
-	headerHeight := lipgloss.Height(headerView(modeURLs))
-	footerHeight := lipgloss.Height(footerView(modeURLs))
+	headerHeight := lipgloss.Height(headerView())
+	footerHeight := lipgloss.Height(footerView())
 	return styles.FullContentSize(headerHeight + footerHeight)
 }
 
 func (m *Model) View() tea.View {
-	var body string
-	if m.mode == modeNamespace {
-		body = m.namespaceView()
-	} else {
-		body = m.textarea.View()
-	}
-
 	content := lipgloss.JoinVertical(
 		lipgloss.Left,
-		headerView(m.mode),
-		body,
-		footerView(m.mode),
+		headerView(),
+		m.textarea.View(),
+		footerView(),
 	)
 
 	_, height := styles.FullContentSize(0)
 	placedContent := lipgloss.PlaceVertical(height, lipgloss.Center, content)
 	return tea.NewView(placedContent)
-}
-
-// namespaceView renders the forge picker + namespace input, plus a fetching
-// indicator or error once a listing attempt has run.
-func (m *Model) namespaceView() string {
-	forgeLabel := "no forges registered"
-	if len(m.forges) > 0 {
-		f := m.forges[m.forgeIdx]
-		forgeLabel = fmt.Sprintf("forge: %s (%s) · tab to cycle", f.Name, f.Host)
-	}
-
-	rows := []string{
-		styles.Subtle(forgeLabel),
-		m.nsInput.View(),
-	}
-	if m.fetching {
-		rows = append(rows, styles.Subtle("fetching repos…"))
-	}
-	if m.err != nil {
-		rows = append(rows, styles.ToastErrorStyle.Render(m.err.Error()))
-	}
-	return lipgloss.JoinVertical(lipgloss.Left, rows...)
 }

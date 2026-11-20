@@ -1,10 +1,10 @@
 package config
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,20 +14,9 @@ import (
 	"github.com/bkenks/gitkeeper/internal/keybind"
 )
 
-// DefaultPlaceholderHost is the fake host stored in every managed repo's
-// origin. A per-repo local git `insteadOf` rule rewrites it to the repo's
-// forge, so the stored remote never changes when the forge does.
-const DefaultPlaceholderHost = "gitkeeper-placeholder"
-
 // DefaultSortMode is the repo list ordering used when none is stored. It
 // mirrors domain.SortRecent, which config can't import without a cycle.
 const DefaultSortMode = "recent"
-
-// Clone schemes a repo link or the default protocol can take.
-const (
-	SchemeHTTPS = "https"
-	SchemeSSH   = "ssh"
-)
 
 type Tools struct {
 	Shell string `json:"shell"`
@@ -51,10 +40,6 @@ type ColorModes struct {
 type UI struct {
 	Colors       ColorModes `json:"colors"`
 	ShowFullPath bool       `json:"showFullPath"`
-	// ShowForge is the default visibility of the "forge:" line in the repo
-	// list. The list's `g` key toggles it for the session; this is the value
-	// restored on launch.
-	ShowForge bool `json:"showForge"`
 	// ShowStats is the default visibility of the git stats summary (branches,
 	// unpushed commits, uncommitted files) on repo list rows. The list's `t`
 	// key toggles it for the session; this is the value restored on launch.
@@ -67,73 +52,24 @@ type UI struct {
 }
 
 type Behavior struct {
-	// DefaultProtocol is the scheme ("https" | "ssh") used for a freshly
-	// cloned repo when it isn't otherwise determined.
-	DefaultProtocol string `json:"defaultProtocol"`
-	ConfirmDelete   bool   `json:"confirmDelete"`
+	ConfirmDelete bool `json:"confirmDelete"`
 }
 
-// Forge is a git host in the registry (e.g. {github, github.com}).
-type Forge struct {
-	Name string `json:"name"`
-	Host string `json:"host"`
-}
-
-// RepoLink records which forge hosts a managed repo. Forge is the registry
-// forge the placeholder insteadOf rewrite resolves to, so fetch, pull and push
-// all go there. Scheme is the URL scheme used for that repo. TagPrefix and
-// TagSuffix wrap the version in the repo's release tags.
+// RepoLink holds a managed repo's per-repo settings. TagPrefix and TagSuffix
+// wrap the version in the repo's release tags.
 type RepoLink struct {
-	Forge  string `json:"forge,omitempty"`
-	Scheme string `json:"scheme"`
-
 	TagPrefix string `json:"tagPrefix,omitempty"`
 	TagSuffix string `json:"tagSuffix,omitempty"`
-
-	// The Legacy fields hold older multi-forge schemas: upstreams/origin, and
-	// before that forges/primary. migrateRepoLink folds them into Forge and
-	// clears them, so they disappear from the file on the next Save.
-	LegacyUpstreams []string `json:"upstreams,omitempty"`
-	LegacyOrigin    string   `json:"origin,omitempty"`
-	LegacyForges    []string `json:"forges,omitempty"`
-	LegacyPrimary   string   `json:"primary,omitempty"`
 }
 
-// Clone returns a copy of the link that shares no slices with the original.
+// Clone returns a copy of the link that shares nothing with the original.
 func (l RepoLink) Clone() RepoLink {
-	l.LegacyUpstreams = slices.Clone(l.LegacyUpstreams)
-	l.LegacyForges = slices.Clone(l.LegacyForges)
 	return l
 }
 
-// ToggleScheme switches the link between https and ssh.
-func (l *RepoLink) ToggleScheme() {
-	if NormalizeScheme(l.Scheme) == SchemeSSH {
-		l.Scheme = SchemeHTTPS
-	} else {
-		l.Scheme = SchemeSSH
-	}
-}
-
-// WithForgeLink returns l with Forge and Scheme taken from src, keeping l's
-// tag format.
-func (l RepoLink) WithForgeLink(src RepoLink) RepoLink {
-	l.Forge = src.Forge
-	l.Scheme = src.Scheme
-	return l
-}
-
-// IsEmpty reports whether the link records neither a forge nor a tag format.
+// IsEmpty reports whether the link records no settings at all.
 func (l RepoLink) IsEmpty() bool {
-	return l.Forge == "" && l.TagPrefix == "" && l.TagSuffix == ""
-}
-
-// NormalizeScheme maps any scheme string to SchemeSSH or SchemeHTTPS.
-func NormalizeScheme(scheme string) string {
-	if strings.EqualFold(scheme, SchemeSSH) {
-		return SchemeSSH
-	}
-	return SchemeHTTPS
+	return l.TagPrefix == "" && l.TagSuffix == ""
 }
 
 // Keybind binds a key combo on the repo list to a shell command that runs in
@@ -150,16 +86,14 @@ type Keybind struct {
 type Config struct {
 	// ReposDir is the configured directory repos live under as
 	// <namespace>/<repo>. RepoRoot resolves the directory actually used.
-	ReposDir        string `json:"reposDir,omitempty"`
-	PlaceholderHost string `json:"placeholderHost"`
+	ReposDir string `json:"reposDir,omitempty"`
 
 	Tools    Tools    `json:"tools"`
 	UI       UI       `json:"ui"`
 	Behavior Behavior `json:"behavior"`
 
-	Forges   []Forge   `json:"forges"`
 	Keybinds []Keybind `json:"keybinds"`
-	// Repos maps a repo key ("<namespace>/<repo>") to its forge link.
+	// Repos maps a repo key ("<namespace>/<repo>") to its per-repo settings.
 	Repos map[string]RepoLink `json:"repos"`
 
 	// LoadFailed is set when the config file exists but couldn't be read or
@@ -174,18 +108,14 @@ type Config struct {
 
 func Default() Config {
 	return Config{
-		PlaceholderHost: DefaultPlaceholderHost,
 		UI: UI{
 			ShowFullPath: false,
-			ShowForge:    true,
 			ShowStats:    true,
 			SortMode:     DefaultSortMode,
 		},
 		Behavior: Behavior{
-			DefaultProtocol: SchemeHTTPS,
-			ConfirmDelete:   true,
+			ConfirmDelete: true,
 		},
-		Forges:   []Forge{},
 		Keybinds: []Keybind{},
 		Repos:    map[string]RepoLink{},
 	}
@@ -337,32 +267,15 @@ func normalize(cfg Config) Config {
 	if cfg.ReposDir != "" {
 		cfg.ReposDir = normalizeDir(cfg.ReposDir)
 	}
-	if cfg.PlaceholderHost == "" {
-		cfg.PlaceholderHost = d.PlaceholderHost
-	}
 	if cfg.UI.SortMode == "" {
 		cfg.UI.SortMode = d.UI.SortMode
-	}
-	cfg.Behavior.DefaultProtocol = strings.ToLower(cfg.Behavior.DefaultProtocol)
-	switch cfg.Behavior.DefaultProtocol {
-	case SchemeHTTPS, SchemeSSH:
-	case "":
-		cfg.Behavior.DefaultProtocol = d.Behavior.DefaultProtocol
-	default:
-		cfg.Warnings = append(cfg.Warnings,
-			fmt.Sprintf("defaultProtocol %q isn't https or ssh, using %s",
-				cfg.Behavior.DefaultProtocol, d.Behavior.DefaultProtocol))
-		cfg.Behavior.DefaultProtocol = d.Behavior.DefaultProtocol
 	}
 	if cfg.Repos == nil {
 		cfg.Repos = map[string]RepoLink{}
 	}
-	for key, link := range cfg.Repos {
-		cfg.Repos[key] = migrateRepoLink(link)
-	}
-	if cfg.Forges == nil {
-		cfg.Forges = []Forge{}
-	}
+	// Drop links left with no settings, such as ones older versions kept only
+	// to record a repo's forge, so they disappear on the next Save.
+	maps.DeleteFunc(cfg.Repos, func(_ string, link RepoLink) bool { return link.IsEmpty() })
 	if cfg.Keybinds == nil {
 		cfg.Keybinds = []Keybind{}
 	}
@@ -398,28 +311,6 @@ func normalizeDir(dir string) string {
 	return filepath.Clean(dir)
 }
 
-// migrateRepoLink folds the multi-forge fields of an older repo link into
-// Forge, keeping the forge it was fetched from (origin, else primary, else its
-// first listed forge). An already-migrated link is left untouched.
-func migrateRepoLink(link RepoLink) RepoLink {
-	if link.Forge == "" {
-		link.Forge = cmp.Or(link.LegacyOrigin, link.LegacyPrimary,
-			firstOf(link.LegacyUpstreams), firstOf(link.LegacyForges))
-	}
-	link.LegacyUpstreams = nil
-	link.LegacyOrigin = ""
-	link.LegacyForges = nil
-	link.LegacyPrimary = ""
-	return link
-}
-
-func firstOf(names []string) string {
-	if len(names) == 0 {
-		return ""
-	}
-	return names[0]
-}
-
 // Save serializes cfg to Path() as indented JSON, creating parents as needed.
 // The write goes to a temp file in the same directory and is renamed into
 // place, so a crash (or two gitkeeper processes writing at once) can't
@@ -439,7 +330,6 @@ func Save(cfg Config) error {
 // Clone returns a copy of the config that shares no maps or slices with c, so
 // it can be read from another goroutine while c is changed.
 func (c Config) Clone() Config {
-	c.Forges = slices.Clone(c.Forges)
 	c.Keybinds = slices.Clone(c.Keybinds)
 	c.Warnings = slices.Clone(c.Warnings)
 	repos := make(map[string]RepoLink, len(c.Repos))
@@ -448,24 +338,4 @@ func (c Config) Clone() Config {
 	}
 	c.Repos = repos
 	return c
-}
-
-// ForgeByName returns the registry forge with the given name.
-func (c Config) ForgeByName(name string) (Forge, bool) {
-	for _, f := range c.Forges {
-		if f.Name == name {
-			return f, true
-		}
-	}
-	return Forge{}, false
-}
-
-// ForgeByHost returns the registry forge whose host matches (case-insensitive).
-func (c Config) ForgeByHost(host string) (Forge, bool) {
-	for _, f := range c.Forges {
-		if strings.EqualFold(f.Host, host) {
-			return f, true
-		}
-	}
-	return Forge{}, false
 }

@@ -17,10 +17,6 @@ type Repo struct {
 	AbsPath        string
 	LastInteracted time.Time
 
-	// Forge link, populated from config for repos under the gitkeeper base dir.
-	Forge  string
-	Scheme string
-
 	// Local git state, used to gauge whether a repo can be wiped safely. These
 	// are independent signals: LocalBranches counts refs/heads; UnpushedCommits
 	// counts commits reachable from local branches but absent from every
@@ -45,14 +41,10 @@ func (r Repo) Namespace() string {
 	return ns
 }
 
-// ShowForge controls whether Description() includes the "forge:" line. It's
-// toggled from the repo list; package-level to match the app's other view-state
-// globals (constants.WindowSize, the style vars).
-var ShowForge = true
-
 // ShowStats controls whether Description() includes the git stats summary
-// (branches, unpushed commits, uncommitted files). Toggled from the repo list
-// like ShowForge.
+// (branches, unpushed commits, uncommitted files). It's toggled from the repo
+// list; package-level to match the app's other view-state globals
+// (constants.WindowSize, the style vars).
 var ShowStats = true
 
 // ShowFullPath makes Description() lead with the repo's absolute path instead
@@ -69,9 +61,6 @@ func (r Repo) Description() string {
 			line += "  ·  "
 		}
 		line += stats
-	}
-	if ShowForge && r.Forge != "" {
-		return line + "\n" + "forge: " + r.Forge
 	}
 	return line
 }

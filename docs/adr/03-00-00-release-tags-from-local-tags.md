@@ -1,5 +1,11 @@
 # 03-00-00 — release tags bump the highest local tag and survive a failed push
 
+> **Note:** forge links, the forge registry, per-repo schemes and the
+> placeholder remote have since been removed. The repo settings form no longer
+> has forge or scheme fields, and `origin` is whatever `git clone` set up. The
+> mentions of forges, upstreams and push URLs below describe that removed
+> behavior.
+
 ## Context
 
 The repo list gained `v` to tag and push a repo's next major, minor or patch

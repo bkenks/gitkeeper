@@ -31,63 +31,6 @@ func TestParseRepoURLRejectsUnsafePaths(t *testing.T) {
 	}
 }
 
-func TestRenderGitConfigLeavesRepoAloneWhenForgeIsMissing(t *testing.T) {
-	base := t.TempDir()
-	dir := initRepo(t, base, "me/demo")
-	cfg := config.Config{
-		ReposDir:        base,
-		PlaceholderHost: config.DefaultPlaceholderHost,
-		Forges:          []config.Forge{{Name: "github", Host: "github.com"}},
-	}
-	link := config.RepoLink{Forge: "github"}
-	if err := RenderGitConfig(cfg, "me/demo", link); err != nil {
-		t.Fatal(err)
-	}
-
-	missing := config.RepoLink{Forge: "gone"}
-	err := RenderGitConfig(cfg, "me/demo", missing)
-	if err == nil {
-		t.Fatal("expected an error for a forge missing from the registry")
-	}
-	got := gitCfg(t, dir, "url.https://github.com/.insteadOf")
-	if got != "https://gitkeeper-placeholder/" {
-		t.Errorf("working insteadOf rule removed, now %q", got)
-	}
-}
-
-func TestRenderGitConfigKeepsUnrelatedInsteadOfRules(t *testing.T) {
-	base := t.TempDir()
-	dir := initRepo(t, base, "me/demo")
-	mustGit(t, dir, "config", "--local",
-		"url.https://mirror.example/.insteadOf", "https://gitkeeper-placeholder2.example/")
-	cfg := config.Config{
-		ReposDir:        base,
-		PlaceholderHost: config.DefaultPlaceholderHost,
-		Forges:          []config.Forge{{Name: "github", Host: "github.com"}},
-	}
-
-	link := config.RepoLink{Forge: "github"}
-	if err := RenderGitConfig(cfg, "me/demo", link); err != nil {
-		t.Fatal(err)
-	}
-	if got := gitCfg(t, dir, "url.https://mirror.example/.insteadOf"); got == "" {
-		t.Error("a rule that merely contains the placeholder host was removed")
-	}
-}
-
-func TestRenderGitConfigReportsGitFailures(t *testing.T) {
-	cfg := config.Config{
-		ReposDir:        t.TempDir(),
-		PlaceholderHost: config.DefaultPlaceholderHost,
-		Forges:          []config.Forge{{Name: "github", Host: "github.com"}},
-	}
-	link := config.RepoLink{Forge: "github"}
-	err := RenderGitConfig(cfg, "me/missing", link)
-	if err == nil {
-		t.Fatal("expected an error for a repo directory that doesn't exist")
-	}
-}
-
 func TestRemoveRefusesPathsOutsideBaseDir(t *testing.T) {
 	root := t.TempDir()
 	base := filepath.Join(root, "lazy")

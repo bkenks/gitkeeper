@@ -41,7 +41,7 @@ var enterKey = tea.KeyPressMsg{Code: tea.KeyEnter}
 // dark mode main, accent and gray colors and then the light mode ones, and
 // submits, returning what the screen emitted.
 func fillColors(m *Model, dark, light [3]string) []tea.Msg {
-	for range 6 {
+	for range 4 {
 		press(m, enterKey)
 	}
 	var emitted []tea.Msg
@@ -119,8 +119,8 @@ func TestSaveKeySavesFromAnyField(t *testing.T) {
 	if !ok {
 		t.Fatalf("emitted %T, want SettingsChanged", emitted[0])
 	}
-	if changed.Config.Behavior.ConfirmDelete == config.Default().Behavior.ConfirmDelete {
-		t.Error("save dropped the toggled confirm-delete field")
+	if changed.Config.UI.ShowFullPath == config.Default().UI.ShowFullPath {
+		t.Error("save dropped the toggled full-path field")
 	}
 }
 

@@ -6,33 +6,45 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/bkenks/gitkeeper/internal/config"
 )
 
 func TestParseRepoURL(t *testing.T) {
 	cases := []struct {
-		in                          string
-		scheme, host, ns, name, key string
+		in                  string
+		host, ns, name, key string
 	}{
-		{"https://github.com/bkenks/gitkeeper.git", "https", "github.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
-		{"https://github.com/bkenks/gitkeeper", "https", "github.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
-		{"git@github.com:bkenks/gitkeeper.git", "ssh", "github.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
-		{"ssh://git@fj.homektb.com/bkenks/gitkeeper.git", "ssh", "fj.homektb.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
-		{"ssh://git@fj.homektb.com:2222/bkenks/gitkeeper.git", "ssh", "fj.homektb.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
-		{"https://gitlab.com/group/subgroup/proj.git", "https", "gitlab.com", "group/subgroup", "proj", "group/subgroup/proj"},
+		{"https://github.com/bkenks/gitkeeper.git", "github.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
+		{"https://github.com/bkenks/gitkeeper", "github.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
+		{"git@github.com:bkenks/gitkeeper.git", "github.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
+		{"ssh://git@fj.homektb.com/bkenks/gitkeeper.git", "fj.homektb.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
+		{"ssh://git@fj.homektb.com:2222/bkenks/gitkeeper.git", "fj.homektb.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
+		{"https://gitlab.com/group/subgroup/proj.git", "gitlab.com", "group/subgroup", "proj", "group/subgroup/proj"},
 	}
 	for _, c := range cases {
 		u, err := ParseRepoURL(c.in)
 		if err != nil {
 			t.Fatalf("%s: %v", c.in, err)
 		}
-		if u.Scheme != c.scheme || u.Host != c.host || u.Namespace != c.ns || u.Name != c.name {
+		if u.Host != c.host || u.Namespace != c.ns || u.Name != c.name {
 			t.Errorf("%s: got %+v", c.in, u)
 		}
 		if u.Key() != c.key {
 			t.Errorf("%s: key=%q want %q", c.in, u.Key(), c.key)
 		}
+	}
+}
+
+func TestNewCloneKeepsTheURLAsGiven(t *testing.T) {
+	clone, err := NewClone("  git@github.com:bkenks/gitkeeper.git \n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Clone{URL: "git@github.com:bkenks/gitkeeper.git", Key: "bkenks/gitkeeper"}
+	if clone != want {
+		t.Errorf("NewClone = %+v, want %+v", clone, want)
+	}
+	if _, err := NewClone("not a url"); err == nil {
+		t.Error("NewClone accepted a string that isn't a git URL")
 	}
 }
 
@@ -76,95 +88,5 @@ func TestGitStats(t *testing.T) {
 	}
 	if s := gitStats(dir); s.branches != 2 || s.uncommitted != 2 {
 		t.Fatalf("two branches + two uncommitted: got %+v", s)
-	}
-}
-
-func gitCfg(t *testing.T, dir, key string) string {
-	t.Helper()
-	out, _ := exec.Command("git", "-C", dir, "config", "--local", "--get", key).Output()
-	return strings.TrimSpace(string(out))
-}
-
-func gitCfgAll(t *testing.T, dir, key string) []string {
-	t.Helper()
-	out, _ := exec.Command("git", "-C", dir, "config", "--local", "--get-all", key).Output()
-	trimmed := strings.TrimSpace(string(out))
-	if trimmed == "" {
-		return nil
-	}
-	return strings.Split(trimmed, "\n")
-}
-
-func TestRenderGitConfig(t *testing.T) {
-	base := t.TempDir()
-	key := "bkenks/gitkeeper"
-	dir := filepath.Join(base, "bkenks", "gitkeeper")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command("git", "-C", dir, "init").CombinedOutput(); err != nil {
-		t.Fatalf("git init: %s", out)
-	}
-
-	cfg := config.Config{
-		ReposDir:        base,
-		PlaceholderHost: config.DefaultPlaceholderHost,
-		Forges: []config.Forge{
-			{Name: "github", Host: "github.com"},
-			{Name: "forgejo", Host: "fj.homektb.com"},
-		},
-	}
-
-	// A push URL left over from a multi-forge link is cleared on render.
-	mustGitConfig(t, dir, "--add", "remote.origin.pushurl", "https://github.com/bkenks/gitkeeper.git")
-
-	// Forge = forgejo, https.
-	link := config.RepoLink{Forge: "forgejo", Scheme: "https"}
-	if err := RenderGitConfig(cfg, key, link); err != nil {
-		t.Fatal(err)
-	}
-	if got := gitCfg(t, dir, "remote.origin.url"); got != "https://gitkeeper-placeholder/bkenks/gitkeeper.git" {
-		t.Errorf("origin = %q", got)
-	}
-	if got := gitCfg(t, dir, "url.https://fj.homektb.com/.insteadOf"); got != "https://gitkeeper-placeholder/" {
-		t.Errorf("forgejo insteadOf = %q", got)
-	}
-	if got := gitCfgAll(t, dir, "remote.origin.pushurl"); len(got) != 0 {
-		t.Errorf("push URLs = %q, want none", got)
-	}
-
-	// Switch forge to github: the forgejo rule must be gone, github rule set.
-	link.Forge = "github"
-	if err := RenderGitConfig(cfg, key, link); err != nil {
-		t.Fatal(err)
-	}
-	if got := gitCfg(t, dir, "url.https://github.com/.insteadOf"); got != "https://gitkeeper-placeholder/" {
-		t.Errorf("github insteadOf = %q", got)
-	}
-	if got := gitCfg(t, dir, "url.https://fj.homektb.com/.insteadOf"); got != "" {
-		t.Errorf("stale forgejo insteadOf still present: %q", got)
-	}
-
-	// Switch to ssh scheme: origin + insteadOf both flip to scp form, https gone.
-	link.Scheme = "ssh"
-	if err := RenderGitConfig(cfg, key, link); err != nil {
-		t.Fatal(err)
-	}
-	if got := gitCfg(t, dir, "remote.origin.url"); got != "git@gitkeeper-placeholder:bkenks/gitkeeper.git" {
-		t.Errorf("ssh origin = %q", got)
-	}
-	if got := gitCfg(t, dir, "url.git@github.com:.insteadOf"); got != "git@gitkeeper-placeholder:" {
-		t.Errorf("ssh insteadOf = %q", got)
-	}
-	if got := gitCfg(t, dir, "url.https://github.com/.insteadOf"); got != "" {
-		t.Errorf("stale https insteadOf still present: %q", got)
-	}
-}
-
-func mustGitConfig(t *testing.T, dir string, args ...string) {
-	t.Helper()
-	cmd := append([]string{"-C", dir, "config", "--local"}, args...)
-	if out, err := exec.Command("git", cmd...).CombinedOutput(); err != nil {
-		t.Fatalf("git config: %s", out)
 	}
 }

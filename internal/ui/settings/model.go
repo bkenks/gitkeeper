@@ -37,12 +37,8 @@ func New(cfg config.Config) *Model {
 func (m *Model) newFields() []huh.Field {
 	d := m.draft
 	fields := []huh.Field{
-		huh.NewSelect[string]().Title("Default clone protocol").Inline(true).
-			Options(huh.NewOptions(config.SchemeHTTPS, config.SchemeSSH)...).
-			Value(&d.Behavior.DefaultProtocol),
 		toggle("Confirm before deleting", &d.Behavior.ConfirmDelete),
 		toggle("Show full path on rows", &d.UI.ShowFullPath),
-		toggle("Show forge label on rows", &d.UI.ShowForge),
 		toggle("Show git stats on rows", &d.UI.ShowStats),
 		huh.NewSelect[string]().Title("Sort repos by").Inline(true).
 			Options(sortOptions()...).
