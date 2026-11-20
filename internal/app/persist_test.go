@@ -21,14 +21,8 @@ func newPersistedApp(t *testing.T, cfg config.Config) *ModelManager {
 	return New(config.Load(), "test")
 }
 
-func linkedRepoConfig() config.Config {
-	cfg := config.Default()
-	cfg.Repos["me/demo"] = config.RepoLink{TagPrefix: "v"}
-	return cfg
-}
-
 func TestAppSaveKeepsEditWrittenByAnotherProcess(t *testing.T) {
-	m := newPersistedApp(t, taggedRepoConfig())
+	m := newPersistedApp(t, config.Default())
 
 	if _, err := config.Update(func(c *config.Config) {
 		c.Tools.Shell = "set elsewhere"
@@ -38,47 +32,8 @@ func TestAppSaveKeepsEditWrittenByAnotherProcess(t *testing.T) {
 	keybinds := []config.Keybind{{Name: "log", Keys: "ctrl+g", Command: "git log"}}
 	m.Update(events.KeybindsChanged{Keybinds: keybinds})
 
-	if got := config.Load().Repos["me/demo"].TagPrefix; got != "set elsewhere/v" {
-		t.Errorf("TagPrefix = %q, want the other process's write to survive", got)
-	}
-}
-
-func TestEmptyRepoSettingsRemoveTheRepoLink(t *testing.T) {
-	m := newPersistedApp(t, linkedRepoConfig())
-
-	m.Update(events.RepoSettingsChanged{Key: "me/demo", Link: config.RepoLink{}})
-
-	if link, ok := config.Load().Repos["me/demo"]; ok {
-		t.Errorf("link = %+v, want the empty link removed", link)
-	}
-}
-
-func TestRepoSettingsSaveTagFormat(t *testing.T) {
-	m := newPersistedApp(t, taggedRepoConfig())
-
-	m.Update(events.RepoSettingsChanged{Key: "me/demo", Link: config.RepoLink{
-		TagPrefix: "mypkg/v", TagSuffix: "-x",
-	}})
-
-	link := config.Load().Repos["me/demo"]
-	if link.TagPrefix != "mypkg/v" || link.TagSuffix != "-x" {
-		t.Errorf("tag format = %q/%q, want it saved", link.TagPrefix, link.TagSuffix)
-	}
-}
-
-func TestRepoDeletedRemovesTheDeletedRepoLink(t *testing.T) {
-	cfg := taggedRepoConfig()
-	cfg.Repos["me/other"] = config.RepoLink{TagPrefix: "v"}
-	m := newPersistedApp(t, cfg)
-
-	m.Update(events.RepoDeleted{Key: "me/other"})
-
-	repos := config.Load().Repos
-	if _, ok := repos["me/other"]; ok {
-		t.Error("deleted repo's link still saved")
-	}
-	if _, ok := repos["me/demo"]; !ok {
-		t.Error("an unrelated repo link was removed")
+	if got := config.Load().Tools.Shell; got != "set elsewhere" {
+		t.Errorf("Tools.Shell = %q, want the other process's write to survive", got)
 	}
 }
 
@@ -108,7 +63,7 @@ func TestSettingsSaveDoesNotOverwriteUnparseableConfig(t *testing.T) {
 }
 
 func TestInitWarnsAboutClashingKeybinds(t *testing.T) {
-	cfg := linkedRepoConfig()
+	cfg := config.Default()
 	cfg.Keybinds = []config.Keybind{
 		{Name: "shadow", Keys: "c", Command: "true"},
 		{Name: "first", Keys: "ctrl+g", Command: "true"},

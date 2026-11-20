@@ -17,18 +17,6 @@ func RepoDir(baseDir, key string) string {
 	return filepath.Join(baseDir, filepath.FromSlash(key))
 }
 
-// runGit runs git with args in dir and returns its combined output. A failure
-// is reported as the git subcommand plus the first line git printed; the
-// underlying *exec.ExitError stays reachable through errors.As.
-func runGit(dir string, args ...string) (string, error) {
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-	if err != nil {
-		subcommand := strings.Join(args[:min(len(args), 3)], " ")
-		return string(out), fmt.Errorf("git %s: %s: %w", subcommand, FirstLine(string(out)), err)
-	}
-	return string(out), nil
-}
-
 // List walks baseDir and returns every git repo found, annotated with its
 // local git stats. A repo is any directory containing a .git entry; walking
 // stops descending once one is found, so nested namespaces work.

@@ -225,27 +225,14 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, commands.RunKeybindCmd(msg.Keybind, msg.Dir))
 
 		case events.OpenRepoSettings:
-			m.repoSettings = reposettings.New(m.cfg, msg.Key)
+			m.repoSettings = reposettings.New(msg.Key)
 			cmds = append(cmds, commands.SetState(domain.StateRepoSettings))
-
-		case events.RepoSettingsChanged:
-			cmds = append(cmds, m.saveConfig("repo settings", func(c *config.Config) {
-				if msg.Link.IsEmpty() {
-					delete(c.Repos, msg.Key)
-				} else {
-					c.Repos[msg.Key] = msg.Link
-				}
-			}))
-			cmds = append(cmds, commands.RefreshReposCmd())
 
 		case events.RepoDeleted:
 			if msg.Err != nil {
 				cmds = append(cmds, m.toastCmd(events.ToastError, fmt.Sprintf("delete failed: %v", msg.Err)))
 			} else {
-				cmds = append(cmds,
-					m.saveConfig("config", func(c *config.Config) { delete(c.Repos, msg.Key) }),
-					m.toastCmd(events.ToastInfo, "repo deleted"),
-				)
+				cmds = append(cmds, m.toastCmd(events.ToastInfo, "repo deleted"))
 			}
 			cmds = append(cmds, commands.RefreshReposCmd())
 

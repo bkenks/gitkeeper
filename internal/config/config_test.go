@@ -34,7 +34,8 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	t.Setenv("GITKEEPER_CONFIG", filepath.Join(dir, ".gitkeeper.json"))
 
 	cfg := Default()
-	cfg.Repos["bkenks/gitkeeper"] = RepoLink{TagPrefix: "v", TagSuffix: "-x"}
+	cfg.Behavior.ConfirmDelete = false
+	cfg.Keybinds = []Keybind{{Name: "log", Keys: "ctrl+g", Command: "git log"}}
 	if err := Save(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -43,15 +44,18 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	if got.LoadFailed || len(got.Warnings) > 0 {
 		t.Fatalf("LoadFailed=%v warnings=%q", got.LoadFailed, got.Warnings)
 	}
-	link, ok := got.Repos["bkenks/gitkeeper"]
-	if !ok || link.TagPrefix != "v" || link.TagSuffix != "-x" {
-		t.Errorf("repo link = %+v ok=%v", link, ok)
+	if got.Behavior.ConfirmDelete {
+		t.Error("confirmDelete not saved")
+	}
+	if len(got.Keybinds) != 1 || got.Keybinds[0].Name != "log" {
+		t.Errorf("keybinds = %+v", got.Keybinds)
 	}
 }
 
-// A config written before forges, schemes and the placeholder remote were
-// removed still loads cleanly; the obsolete keys are dropped on the next save.
-func TestLoadIgnoresRemovedForgeKeys(t *testing.T) {
+// A config written before forges, schemes, the placeholder remote, release
+// tags and per-repo settings were removed still loads cleanly; the obsolete
+// keys are dropped on the next save.
+func TestLoadIgnoresRemovedKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".gitkeeper.json")
 	t.Setenv("GITKEEPER_CONFIG", path)
 	legacy := `{
@@ -60,8 +64,7 @@ func TestLoadIgnoresRemovedForgeKeys(t *testing.T) {
 		"behavior": {"defaultProtocol": "ftp", "confirmDelete": false},
 		"forges": [{"name": "github", "host": "github.com"}],
 		"repos": {
-			"me/tagged": {"forge": "github", "scheme": "ssh", "tagPrefix": "v"},
-			"me/plain": {"forge": "github", "scheme": "https"},
+			"me/tagged": {"forge": "github", "scheme": "ssh", "tagPrefix": "v", "tagSuffix": "-x"},
 			"me/legacy": {"upstreams": ["github"], "origin": "github", "forges": ["github"], "primary": "github"}
 		}
 	}`
@@ -76,14 +79,6 @@ func TestLoadIgnoresRemovedForgeKeys(t *testing.T) {
 	if cfg.Behavior.ConfirmDelete {
 		t.Error("confirmDelete not read alongside the removed keys")
 	}
-	if link := cfg.Repos["me/tagged"]; link.TagPrefix != "v" {
-		t.Errorf("tagged link = %+v, want its tag prefix kept", link)
-	}
-	for _, key := range []string{"me/plain", "me/legacy"} {
-		if link, ok := cfg.Repos[key]; ok {
-			t.Errorf("%s = %+v, want a link with no settings dropped", key, link)
-		}
-	}
 
 	if err := Save(cfg); err != nil {
 		t.Fatal(err)
@@ -93,7 +88,7 @@ func TestLoadIgnoresRemovedForgeKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, removed := range []string{"placeholderHost", "showForge", "defaultProtocol",
-		`"forges"`, `"forge"`, `"scheme"`, "upstreams", "primary"} {
+		`"forges"`, `"repos"`, "tagPrefix"} {
 		if strings.Contains(string(data), removed) {
 			t.Errorf("saved config still has %s:\n%s", removed, data)
 		}

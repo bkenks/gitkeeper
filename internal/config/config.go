@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -55,23 +54,6 @@ type Behavior struct {
 	ConfirmDelete bool `json:"confirmDelete"`
 }
 
-// RepoLink holds a managed repo's per-repo settings. TagPrefix and TagSuffix
-// wrap the version in the repo's release tags.
-type RepoLink struct {
-	TagPrefix string `json:"tagPrefix,omitempty"`
-	TagSuffix string `json:"tagSuffix,omitempty"`
-}
-
-// Clone returns a copy of the link that shares nothing with the original.
-func (l RepoLink) Clone() RepoLink {
-	return l
-}
-
-// IsEmpty reports whether the link records no settings at all.
-func (l RepoLink) IsEmpty() bool {
-	return l.TagPrefix == "" && l.TagSuffix == ""
-}
-
 // Keybind binds a key combo on the repo list to a shell command that runs in
 // the selected repo's directory. Keys holds the canonical keystroke produced by
 // keybind.Parse (e.g. "ctrl+shift+k"). ReturnOnExit goes straight back to
@@ -93,8 +75,6 @@ type Config struct {
 	Behavior Behavior `json:"behavior"`
 
 	Keybinds []Keybind `json:"keybinds"`
-	// Repos maps a repo key ("<namespace>/<repo>") to its per-repo settings.
-	Repos map[string]RepoLink `json:"repos"`
 
 	// LoadFailed is set when the config file exists but couldn't be read or
 	// parsed. The Config holds defaults, and Update refuses to write over the
@@ -117,7 +97,6 @@ func Default() Config {
 			ConfirmDelete: true,
 		},
 		Keybinds: []Keybind{},
-		Repos:    map[string]RepoLink{},
 	}
 }
 
@@ -270,12 +249,6 @@ func normalize(cfg Config) Config {
 	if cfg.UI.SortMode == "" {
 		cfg.UI.SortMode = d.UI.SortMode
 	}
-	if cfg.Repos == nil {
-		cfg.Repos = map[string]RepoLink{}
-	}
-	// Drop links left with no settings, such as ones older versions kept only
-	// to record a repo's forge, so they disappear on the next Save.
-	maps.DeleteFunc(cfg.Repos, func(_ string, link RepoLink) bool { return link.IsEmpty() })
 	if cfg.Keybinds == nil {
 		cfg.Keybinds = []Keybind{}
 	}
@@ -332,10 +305,5 @@ func Save(cfg Config) error {
 func (c Config) Clone() Config {
 	c.Keybinds = slices.Clone(c.Keybinds)
 	c.Warnings = slices.Clone(c.Warnings)
-	repos := make(map[string]RepoLink, len(c.Repos))
-	for key, link := range c.Repos {
-		repos[key] = link.Clone()
-	}
-	c.Repos = repos
 	return c
 }

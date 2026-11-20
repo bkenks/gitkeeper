@@ -53,7 +53,7 @@ func TestUpdateKeepsEditsMadeByAnotherWriter(t *testing.T) {
 	stale := Load()
 
 	if _, err := Update(func(c *Config) {
-		c.Repos["ns/repo"] = RepoLink{Forge: "written elsewhere"}
+		c.ReposDir = "/written/elsewhere"
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -62,8 +62,8 @@ func TestUpdateKeepsEditsMadeByAnotherWriter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Repos["ns/repo"].Forge != "written elsewhere" {
-		t.Errorf("repo link lost: %+v", got.Repos["ns/repo"])
+	if got.ReposDir != "/written/elsewhere" {
+		t.Errorf("ReposDir = %q, want the other writer's edit kept", got.ReposDir)
 	}
 	if stale.Tools.Shell == "zsh" {
 		t.Error("Update mutated a previously loaded config")
@@ -95,16 +95,11 @@ func TestLoadNormalizesReposDir(t *testing.T) {
 func TestConfigCloneSharesNoState(t *testing.T) {
 	original := Default()
 	original.Keybinds = []Keybind{{Name: "log", Keys: "ctrl+g", Command: "true"}}
-	original.Repos["ns/repo"] = RepoLink{TagPrefix: "v"}
 
 	clone := original.Clone()
 	clone.Keybinds[0].Name = "changed"
-	clone.Repos["ns/other"] = RepoLink{}
 
 	if original.Keybinds[0].Name != "log" {
 		t.Error("clone shares Keybinds")
-	}
-	if _, ok := original.Repos["ns/other"]; ok {
-		t.Error("clone shares the Repos map")
 	}
 }
