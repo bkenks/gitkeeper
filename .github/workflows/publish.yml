@@ -1,0 +1,10 @@
+name: Publish
+on:
+  release:
+    types: [published]
+
+jobs:
+  go:
+    uses: ktb-soft/workflows/.github/workflows/go-publish.yml@main
+    permissions:
+      contents: write
