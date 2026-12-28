@@ -38,8 +38,7 @@ func New(cfg config.Config, problem error) *Model {
 			Placeholder("~/Development").
 			Value(&m.dir).Validate(validate),
 	}
-	m.form = styles.NewForm(formKeys, m.fields...)
-	m.resize()
+	m.form = fit(styles.NewForm(formKeys, m.fields...))
 	return m
 }
 
@@ -59,12 +58,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.form.State != huh.StateNormal {
 		return m, nil
 	}
-	if _, ok := msg.(tea.WindowSizeMsg); ok {
-		m.resize()
-	}
 
 	var cmd tea.Cmd
-	m.form, cmd = styles.UpdateForm(m.form, m.fields, msg)
+	m.form, cmd = styles.UpdateForm(m.form, m.fields, msg, fit)
 
 	switch m.form.State {
 	case huh.StateAborted:
@@ -76,7 +72,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *Model) resize() { m.form = styles.FitForm(m.form, title) }
+func fit(form *huh.Form) *huh.Form { return styles.FitForm(form, title, 0) }
 
 func (m *Model) View() tea.View {
 	return tea.NewView(styles.RenderFormScreen(title, m.form, styles.SaveKey, quitKey))

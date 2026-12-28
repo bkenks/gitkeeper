@@ -153,12 +153,37 @@ func (m *Model) startDelete(index int) tea.Cmd {
 
 func (m *Model) newForm(formKeys *huh.KeyMap, fields ...huh.Field) *huh.Form {
 	m.formFields = fields
-	return styles.NewForm(formKeys, fields...)
+	return m.fit(styles.NewForm(formKeys, fields...))
+}
+
+func (m *Model) fit(form *huh.Form) *huh.Form {
+	rowsBelow := 0
+	if m.purpose == purposeEdit {
+		rowsBelow = lipgloss.Height(keyNamesHelp())
+	}
+	return styles.FitForm(form, m.formTitle(), rowsBelow)
+}
+
+func (m *Model) formTitle() string {
+	switch {
+	case m.purpose == purposeDelete:
+		return "Delete Keybind"
+	case m.editIndex >= 0:
+		return "Edit Keybind"
+	default:
+		return "New Keybind"
+	}
+}
+
+// keyNamesHelp lists the key names under the new/edit form.
+func keyNamesHelp() string {
+	width, _ := styles.ContentSize(0)
+	return lipgloss.NewStyle().Width(width).Render(styles.Subtle(keybind.KeyNamesHelp))
 }
 
 func (m *Model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
-	m.form, cmd = styles.UpdateForm(m.form, m.formFields, msg)
+	m.form, cmd = styles.UpdateForm(m.form, m.formFields, msg, m.fit)
 
 	switch m.form.State {
 	case huh.StateAborted:
@@ -231,16 +256,10 @@ func (m *Model) View() tea.View {
 	}
 
 	if m.purpose == purposeDelete {
-		return tea.NewView(styles.RenderFormScreen("Delete Keybind", m.form, constants.BackKey))
+		return tea.NewView(styles.RenderFormScreen(m.formTitle(), m.form, constants.BackKey))
 	}
-
-	title := "New Keybind"
-	if m.editIndex >= 0 {
-		title = "Edit Keybind"
-	}
-	width, _ := styles.ContentSize(0)
 	return tea.NewView(lipgloss.JoinVertical(lipgloss.Left,
-		styles.RenderFormScreen(title, m.form, styles.SaveKey, constants.BackKey),
-		lipgloss.NewStyle().Width(width).Render(styles.Subtle(keybind.KeyNamesHelp)),
+		styles.RenderFormScreen(m.formTitle(), m.form, styles.SaveKey, constants.BackKey),
+		keyNamesHelp(),
 	))
 }

@@ -155,16 +155,22 @@ func formOptionNextKey() key.Binding {
 var SaveKey = key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "save"))
 
 // UpdateForm passes msg to form, whose fields are fields, saving the form
-// instead when msg is SaveKey.
-func UpdateForm(form *huh.Form, fields []huh.Field, msg tea.Msg) (*huh.Form, tea.Cmd) {
+// instead when msg is SaveKey. fit sizes the form with FitForm: before the
+// update, since huh wraps text during it, and again after, since the errors an
+// update brings up take rows from the fields.
+func UpdateForm(
+	form *huh.Form, fields []huh.Field, msg tea.Msg, fit func(*huh.Form) *huh.Form,
+) (*huh.Form, tea.Cmd) {
+	form = fit(form)
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok && key.Matches(keyMsg, SaveKey) {
-		return form, saveForm(form, fields)
+		cmd := saveForm(form, fields)
+		return fit(form), cmd
 	}
 	model, cmd := form.Update(msg)
 	if updated, ok := model.(*huh.Form); ok {
 		form = updated
 	}
-	return form, cmd
+	return fit(form), cmd
 }
 
 // saveForm submits form once every one of its fields is valid. huh validates a
@@ -182,14 +188,20 @@ func saveForm(form *huh.Form, fields []huh.Field) tea.Cmd {
 }
 
 // FitForm sizes form to the content area under a screen title and above its
-// help line. huh cannot lay out at the 1×1 floor ContentSize returns before
-// the first window size arrives, so until then form is returned unchanged.
-func FitForm(form *huh.Form, title string) *huh.Form {
+// help line and the rowsBelow a screen draws after that. huh cannot lay out at
+// the 1×1 floor ContentSize returns before the first window size arrives, so
+// until then form is returned unchanged.
+func FitForm(form *huh.Form, title string, rowsBelow int) *huh.Form {
 	if constants.WindowSize.Width == 0 {
 		return form
 	}
-	const helpRows = 2
-	width, height := ContentSize(lipgloss.Height(MenuTitle.Render(title)) + helpRows)
+	helpRows := 2
+	if len(form.Errors()) > 0 {
+		// RenderFormScreen drops the help line for them, which leaves only the
+		// blank row above them that huh doesn't count in a form's height.
+		helpRows = 1
+	}
+	width, height := ContentSize(lipgloss.Height(MenuTitle.Render(title)) + helpRows + rowsBelow)
 	return form.WithWidth(width).WithHeight(height)
 }
 

@@ -25,8 +25,7 @@ func New(repoKey string) *Model {
 		huh.NewNote().Title("Under construction").
 			Description("Per-repo settings will live here. There's nothing to set yet."),
 	}
-	m.form = styles.NewForm(styles.FormKeyMap(), m.fields...)
-	m.resize()
+	m.form = m.fit(styles.NewForm(styles.FormKeyMap(), m.fields...))
 	return m
 }
 
@@ -36,12 +35,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.form.State != huh.StateNormal {
 		return m, nil
 	}
-	if _, ok := msg.(tea.WindowSizeMsg); ok {
-		m.resize()
-	}
 
 	var cmd tea.Cmd
-	m.form, cmd = styles.UpdateForm(m.form, m.fields, msg)
+	m.form, cmd = styles.UpdateForm(m.form, m.fields, msg, m.fit)
 
 	if m.form.State != huh.StateNormal {
 		return m, commands.SetState(domain.StateMain)
@@ -49,7 +45,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *Model) resize() { m.form = styles.FitForm(m.form, m.title) }
+func (m *Model) fit(form *huh.Form) *huh.Form { return styles.FitForm(form, m.title, 0) }
 
 func (m *Model) View() tea.View {
 	return tea.NewView(styles.RenderFormScreen(m.title, m.form, constants.BackKey))
