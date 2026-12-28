@@ -16,15 +16,10 @@ import (
 // the outcome.
 func (m *ModelManager) applySettings(edited config.Config) tea.Cmd {
 	prev := m.cfg.UI
-	saveFailed := m.saveConfig("settings", func(c *config.Config) {
+	result := m.saveConfig("settings", func(c *config.Config) {
 		c.Behavior, c.UI = edited.Behavior, edited.UI
-	})
-
-	cmds := []tea.Cmd{commands.SetState(domain.StateMain), m.showSettings(prev)}
-	if saveFailed != nil {
-		return tea.Batch(append(cmds, saveFailed)...)
-	}
-	return tea.Batch(append(cmds, m.toastCmd(events.ToastInfo, "settings saved"))...)
+	}, commands.ToastCmd(events.ToastInfo, "settings saved"))
+	return tea.Batch(commands.SetState(domain.StateMain), m.showSettings(prev), result)
 }
 
 // showSettings applies the saved UI settings to the repo list, restyling the
@@ -34,10 +29,10 @@ func (m *ModelManager) showSettings(prev config.UI) tea.Cmd {
 	cmds := []tea.Cmd{m.main.SetView(ui)}
 	if ui.Colors != prev.Colors {
 		if err := ApplyColors(ui.Colors, styles.IsDark); err != nil {
-			cmds = append(cmds, m.toastCmd(events.ToastError, err.Error()))
+			cmds = append(cmds, commands.ToastCmd(events.ToastError, err.Error()))
 		}
 		m.main.Restyle()
-		m.cloneProgress = styles.NewProgress()
+		m.clones.progress = styles.NewProgress()
 	}
 	return tea.Batch(cmds...)
 }
