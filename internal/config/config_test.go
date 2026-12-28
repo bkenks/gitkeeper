@@ -24,9 +24,6 @@ func TestLoadCanonicalizesHandEditedKeybinds(t *testing.T) {
 	if len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0], "broken") {
 		t.Errorf("Warnings = %q, want one naming the unparseable keybind", cfg.Warnings)
 	}
-	if cfg.LoadFailed {
-		t.Error("a bad keybind must not mark the whole config as failed to load")
-	}
 }
 
 func TestSaveLoadRoundtrip(t *testing.T) {
@@ -41,8 +38,8 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	}
 
 	got := Load()
-	if got.LoadFailed || len(got.Warnings) > 0 {
-		t.Fatalf("LoadFailed=%v warnings=%q", got.LoadFailed, got.Warnings)
+	if len(got.Warnings) > 0 {
+		t.Fatalf("warnings = %q", got.Warnings)
 	}
 	if got.Behavior.ConfirmDelete {
 		t.Error("confirmDelete not saved")
@@ -73,8 +70,8 @@ func TestLoadIgnoresRemovedKeys(t *testing.T) {
 	}
 
 	cfg := Load()
-	if cfg.LoadFailed || len(cfg.Warnings) > 0 {
-		t.Fatalf("LoadFailed=%v warnings=%q", cfg.LoadFailed, cfg.Warnings)
+	if len(cfg.Warnings) > 0 {
+		t.Fatalf("warnings = %q", cfg.Warnings)
 	}
 	if cfg.Behavior.ConfirmDelete {
 		t.Error("confirmDelete not read alongside the removed keys")

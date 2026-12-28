@@ -12,7 +12,6 @@ import (
 	"github.com/bkenks/gitkeeper/internal/commands"
 	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/styles"
-	colorful "github.com/lucasb-eyer/go-colorful"
 )
 
 const splashDuration = 1600 * time.Millisecond
@@ -41,42 +40,22 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) View() tea.View {
-	from, _ := colorful.MakeColor(styles.Main)
-	to, _ := colorful.MakeColor(styles.Accent)
-	wordmark := gradient("gitkeeper", from, to)
-	inner := lipgloss.JoinVertical(
+	return tea.NewView(styles.RenderDialog(lipgloss.JoinVertical(
 		lipgloss.Center,
-		wordmark,
+		wordmark(),
 		"",
 		styles.Subtle("a TUI git repo manager"),
 		styles.Subtle(m.version),
-	)
-	box := styles.DialogStyle.Render(inner)
-
-	width, height := styles.ContentSize(0)
-	return tea.NewView(lipgloss.Place(
-		width,
-		height,
-		lipgloss.Center,
-		lipgloss.Center,
-		box,
-	))
+	)))
 }
 
-// gradient renders s with a per-character color sweep from → to.
-func gradient(s string, from, to colorful.Color) string {
-	runes := []rune(s)
+// wordmark is the app's name swept from the main color to the accent.
+func wordmark() string {
+	const name = "gitkeeper"
+	colors := lipgloss.Blend1D(len(name), styles.Main, styles.Accent)
 	var b strings.Builder
-	for i, r := range runes {
-		t := 0.0
-		if len(runes) > 1 {
-			t = float64(i) / float64(len(runes)-1)
-		}
-		c := from.BlendLab(to, t).Clamped()
-		b.WriteString(lipgloss.NewStyle().
-			Foreground(lipgloss.Color(c.Hex())).
-			Bold(true).
-			Render(string(r)))
+	for i, r := range name {
+		b.WriteString(lipgloss.NewStyle().Foreground(colors[i]).Bold(true).Render(string(r)))
 	}
 	return b.String()
 }

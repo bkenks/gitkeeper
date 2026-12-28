@@ -1,6 +1,9 @@
 package styles
 
-import "github.com/bkenks/gitkeeper/internal/constants"
+import (
+	"charm.land/lipgloss/v2"
+	"github.com/bkenks/gitkeeper/internal/constants"
+)
 
 // ContentSize is the space a screen has to draw in: the window minus
 // DocStyle's frame, the app's footer, and reservedRows the screen keeps for
@@ -23,6 +26,12 @@ func sizeIn(x, y, reservedRows int) (width, height int) {
 	width = max(constants.WindowSize.Width-x, 1)
 	height = max(constants.WindowSize.Height-y-constants.FooterReservedLines-reservedRows, 1)
 	return width, height
+}
+
+// RenderDialog draws content in a bordered box centered in the content area.
+func RenderDialog(content string) string {
+	width, height := ContentSize(0)
+	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, DialogStyle.Render(content))
 }
 
 // ProgressBarWidth fits a progress bar into width, leaving room for its label.

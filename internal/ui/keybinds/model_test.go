@@ -3,11 +3,11 @@ package keybinds
 import (
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bkenks/gitkeeper/internal/config"
 	"github.com/bkenks/gitkeeper/internal/events"
+	"github.com/bkenks/gitkeeper/internal/ui/formtest"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -44,47 +44,17 @@ func TestValidateKeys(t *testing.T) {
 	}
 }
 
-// press sends msg and feeds every resulting message back into the model, the
-// way the bubbletea runtime would, returning any KeybindsChanged emitted.
+// press sends msg and returns any KeybindsChanged the screen emits.
 func press(m *Model, msg tea.Msg) []events.KeybindsChanged {
 	var changed []events.KeybindsChanged
-	queue := []tea.Msg{msg}
-	for steps := 0; len(queue) > 0 && steps < 50; steps++ {
-		next := queue[0]
-		queue = queue[1:]
-		if c, ok := next.(events.KeybindsChanged); ok {
+	formtest.Press(m, msg, func(msg tea.Msg) bool {
+		c, ok := msg.(events.KeybindsChanged)
+		if ok {
 			changed = append(changed, c)
-			continue
 		}
-		_, cmd := m.Update(next)
-		queue = append(queue, runCmd(cmd)...)
-	}
+		return ok
+	})
 	return changed
-}
-
-// runCmd runs cmd, dropping it if it hasn't returned within a short wait —
-// those are timers such as the cursor blink, which the tests don't need.
-func runCmd(cmd tea.Cmd) []tea.Msg {
-	if cmd == nil {
-		return nil
-	}
-	result := make(chan tea.Msg, 1)
-	go func() { result <- cmd() }()
-	var msg tea.Msg
-	select {
-	case msg = <-result:
-	case <-time.After(50 * time.Millisecond):
-		return nil
-	}
-	batch, ok := msg.(tea.BatchMsg)
-	if !ok {
-		return []tea.Msg{msg}
-	}
-	var msgs []tea.Msg
-	for _, inner := range batch {
-		msgs = append(msgs, runCmd(inner)...)
-	}
-	return msgs
 }
 
 var (
@@ -123,9 +93,7 @@ func TestNewKeybindIsSavedCanonical(t *testing.T) {
 
 	press(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
 	for _, field := range []string{"Tests", "Ctrl + Shift + T", "go test ./..."} {
-		for _, r := range field {
-			press(m, tea.KeyPressMsg{Code: r, Text: string(r)})
-		}
+		formtest.Type(m, field)
 		press(m, enterKey)
 	}
 	press(m, leftKey)
@@ -147,9 +115,7 @@ func TestReturnOnExitIgnoresYAndN(t *testing.T) {
 
 	press(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
 	for _, field := range []string{"Tests", "ctrl + t", "go test ./..."} {
-		for _, r := range field {
-			press(m, tea.KeyPressMsg{Code: r, Text: string(r)})
-		}
+		formtest.Type(m, field)
 		press(m, enterKey)
 	}
 	for _, r := range "yYnN" {
@@ -170,18 +136,14 @@ func TestSaveKeyNeedsEveryFieldValid(t *testing.T) {
 	saveKey := tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
 
 	press(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
-	for _, r := range "Tests" {
-		press(m, tea.KeyPressMsg{Code: r, Text: string(r)})
-	}
+	formtest.Type(m, "Tests")
 	if changed := press(m, saveKey); len(changed) != 0 || m.form == nil {
 		t.Fatalf("saved a keybind with no keys or command: %v", changed)
 	}
 
 	press(m, enterKey)
 	for _, field := range []string{"ctrl + t", "go test ./..."} {
-		for _, r := range field {
-			press(m, tea.KeyPressMsg{Code: r, Text: string(r)})
-		}
+		formtest.Type(m, field)
 		press(m, enterKey)
 	}
 	changed := press(m, saveKey)
@@ -199,9 +161,7 @@ func TestSaveKeySavesAnEditFromAnyField(t *testing.T) {
 	m := newTestModel()
 
 	press(m, tea.KeyPressMsg{Code: 'e', Text: "e"})
-	for _, r := range " -p" {
-		press(m, tea.KeyPressMsg{Code: r, Text: string(r)})
-	}
+	formtest.Type(m, " -p")
 	changed := press(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 
 	if len(changed) != 1 {

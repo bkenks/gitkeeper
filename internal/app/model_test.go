@@ -3,14 +3,13 @@ package app
 import (
 	"strings"
 	"testing"
-	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/bkenks/gitkeeper/internal/config"
 	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/events"
 	"github.com/bkenks/gitkeeper/internal/styles"
+	"github.com/bkenks/gitkeeper/internal/ui/formtest"
 )
 
 func TestSavedColorsRestyleTheRepoList(t *testing.T) {
@@ -18,7 +17,7 @@ func TestSavedColorsRestyleTheRepoList(t *testing.T) {
 	t.Cleanup(func() { styles.Apply(styles.DefaultPalette, true) })
 	m := New(config.Default(), "test")
 
-	edited := m.cfg.Clone()
+	edited := m.cfg
 	edited.UI.Colors.Dark.Main = "#123456"
 	edited.UI.Colors.Light.Main = "#654321"
 	_, cmd := m.Update(events.SettingsChanged{Config: edited})
@@ -30,7 +29,7 @@ func TestSavedColorsRestyleTheRepoList(t *testing.T) {
 	if got := m.main.List.Styles.Title.GetBackground(); got != want {
 		t.Errorf("repo list title = %v, want the new dark mode main color %v", got, want)
 	}
-	for _, msg := range collectMsgs(cmd) {
+	for _, msg := range formtest.RunCmd(cmd) {
 		if state, ok := msg.(events.SetState); ok && state.State == domain.StateMain {
 			return
 		}
@@ -57,26 +56,24 @@ func TestApplyColorsPicksTheTerminalMode(t *testing.T) {
 	}
 }
 
-// collectMsgs runs cmd and any batch inside it, skipping commands that don't
-// return quickly (timers), and returns the messages produced.
-func collectMsgs(cmd tea.Cmd) []tea.Msg {
-	if cmd == nil {
-		return nil
-	}
-	result := make(chan tea.Msg, 1)
-	go func() { result <- cmd() }()
-	select {
-	case msg := <-result:
-		if batch, ok := msg.(tea.BatchMsg); ok {
-			var msgs []tea.Msg
-			for _, inner := range batch {
-				msgs = append(msgs, collectMsgs(inner)...)
-			}
-			return msgs
+func TestRefreshBehindAnotherScreenKeepsTheFilter(t *testing.T) {
+	isolateReposDir(t)
+	m := New(configWithReposDir(t), "test")
+	refresh := func() {
+		_, cmd := m.Update(events.ReposRefreshed{Repos: []domain.Repo{{Name: "alpha"}, {Name: "beta"}}})
+		for _, msg := range formtest.RunCmd(cmd) {
+			m.Update(msg)
 		}
-		return []tea.Msg{msg}
-	case <-time.After(50 * time.Millisecond):
-		return nil
+	}
+	m.Update(events.SetState{State: domain.StateMain})
+	refresh()
+	m.main.List.SetFilterText("alpha")
+
+	m.Update(events.SetState{State: domain.StateSettings})
+	refresh()
+
+	if got := len(m.main.List.VisibleItems()); got != 1 {
+		t.Errorf("filtered list shows %d repos after the refresh, want 1", got)
 	}
 }
 
@@ -89,7 +86,7 @@ func TestPullKeepsGoingWhileAnotherScreenIsOpen(t *testing.T) {
 	results <- events.PullResult{RepoPath: "me/demo"}
 	_, cmd := m.Update(events.PullAllStarted{Total: 1, Results: results})
 
-	for _, msg := range collectMsgs(cmd) {
+	for _, msg := range formtest.RunCmd(cmd) {
 		if _, ok := msg.(events.PullResult); ok {
 			return
 		}

@@ -1,6 +1,8 @@
 package clonerepos
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
@@ -8,41 +10,28 @@ import (
 	"github.com/bkenks/gitkeeper/internal/commands"
 	"github.com/bkenks/gitkeeper/internal/constants"
 	"github.com/bkenks/gitkeeper/internal/domain"
+	"github.com/bkenks/gitkeeper/internal/events"
 	"github.com/bkenks/gitkeeper/internal/styles"
 )
 
 type Model struct {
-	textarea  textarea.Model
-	adjHeight int
-	adjWidth  int
+	textarea textarea.Model
 }
 
 func New() *Model {
-	wBuffer, hBuffer := sizeBuffer()
-
-	ti := styles.NewTextArea()
-	ti.Placeholder = "git@github.com:ispenttoo/muchtimeonthis.git..."
-	ti.Focus()
-	ti.SetHeight(hBuffer)
-	ti.SetWidth(wBuffer)
-
-	return &Model{
-		textarea:  ti,
-		adjHeight: hBuffer,
-		adjWidth:  wBuffer,
-	}
+	m := &Model{textarea: styles.NewTextArea()}
+	m.textarea.Placeholder = "git@github.com:ispenttoo/muchtimeonthis.git..."
+	m.textarea.Focus()
+	m.resize()
+	return m
 }
 
-func (m *Model) Init() tea.Cmd {
-	return textarea.Blink
-}
+func (m *Model) Init() tea.Cmd { return nil }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		wBuffer, hBuffer := sizeBuffer()
-		m.textarea.SetWidth(wBuffer)
-		m.textarea.SetHeight(hBuffer)
+		m.resize()
 		return m, nil
 
 	case tea.PasteMsg:
@@ -50,10 +39,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyPressMsg:
 		switch {
-		case key.Matches(msg, constants.CloneRepoKeyMap.Exit):
+		case key.Matches(msg, constants.BackKey):
 			return m, commands.SetState(domain.StateMain)
-		case key.Matches(msg, constants.CloneRepoKeyMap.Proceed):
-			return m, commands.StartCloneReposCmd(m.textarea.Value())
+		case key.Matches(msg, constants.CloneKey):
+			urls := strings.Split(strings.TrimSpace(m.textarea.Value()), "\n")
+			return m, func() tea.Msg { return events.StartRepoClone{RepoUrls: urls} }
 		}
 		return m, m.updateTextarea(msg)
 	}
@@ -67,29 +57,26 @@ func (m *Model) updateTextarea(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
+// headerView and footerView leave out the vertical margins other screens have,
+// so the textarea gets every row.
 func headerView() string {
-	// The shared MenuTitle and MenuSubStyle carry vertical margins that other
-	// screens use to breathe; this screen gives every row to the textarea, so
-	// it lays the two lines flush instead. Derived per render so a palette
-	// change re-colors them.
 	return lipgloss.JoinVertical(
 		lipgloss.Left,
 		styles.MenuTitle.Margin(0, 0, 0, 2).Render("Repository Clone"),
-		styles.MenuSubStyle.Margin(0, 0, 0, 2).Render("paste repository URLs here"),
+		lipgloss.NewStyle().Foreground(styles.Muted).MarginLeft(2).Render("paste repository URLs here"),
 	)
 }
 
 func footerView() string {
-	// MenuHelpStyle's top margin separates the help line on other screens;
-	// this screen keeps the footer flush so the textarea gets the row.
-	return styles.MenuHelpStyle.Margin(0, 0, 0, 2).Render(
-		domain.FormatBindingsInline(constants.CloneRepoKeyMap.HelpBinds(constants.Short)))
+	help := styles.Help.ShortHelpView([]key.Binding{constants.CloneKey, constants.BackKey})
+	return lipgloss.NewStyle().MarginLeft(2).Render(help)
 }
 
-func sizeBuffer() (w, h int) {
-	headerHeight := lipgloss.Height(headerView())
-	footerHeight := lipgloss.Height(footerView())
-	return styles.FullContentSize(headerHeight + footerHeight)
+// resize gives the textarea the space left between the header and the footer.
+func (m *Model) resize() {
+	width, height := styles.FullContentSize(lipgloss.Height(headerView()) + lipgloss.Height(footerView()))
+	m.textarea.SetWidth(width)
+	m.textarea.SetHeight(height)
 }
 
 func (m *Model) View() tea.View {
@@ -101,6 +88,5 @@ func (m *Model) View() tea.View {
 	)
 
 	_, height := styles.FullContentSize(0)
-	placedContent := lipgloss.PlaceVertical(height, lipgloss.Center, content)
-	return tea.NewView(placedContent)
+	return tea.NewView(lipgloss.PlaceVertical(height, lipgloss.Center, content))
 }

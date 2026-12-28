@@ -31,7 +31,7 @@ func List(cfg config.Config) ([]domain.Repo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolving %s: %w", base, err)
 	}
-	interactions := domain.LoadInteractions()
+	interactions := loadInteractions()
 
 	var repos []domain.Repo
 	err = filepath.WalkDir(root, func(walked string, d os.DirEntry, err error) error {
@@ -92,10 +92,7 @@ func Remove(baseDir, absPath string) error {
 // isInside reports whether path is strictly below dir.
 func isInside(dir, path string) bool {
 	rel, err := filepath.Rel(dir, path)
-	if err != nil {
-		return false
-	}
-	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return err == nil && rel != "." && filepath.IsLocal(rel)
 }
 
 // repoStats holds the local git signals shown in the repo list.
@@ -109,33 +106,30 @@ type repoStats struct {
 // (not a git repo, git missing) yield a zero-value result rather than aborting
 // the whole listing.
 func gitStats(dir string) repoStats {
-	var s repoStats
-	// Local branch count: one line per ref under refs/heads.
-	if out, err := exec.Command("git", "-C", dir, "for-each-ref",
-		"--format=%(refname)", "refs/heads").Output(); err == nil {
-		s.branches = countLines(string(out))
+	// One line per ref under refs/heads.
+	branches := gitOutput(dir, "for-each-ref", "--format=%(refname)", "refs/heads")
+	// Commits reachable from any local branch but no remote-tracking ref. With
+	// no remotes configured, --remotes is empty, so every commit on a branch
+	// counts — correct, since nothing is backed up anywhere.
+	unpushed := gitOutput(dir, "rev-list", "--count", "--branches", "--not", "--remotes")
+	// One line per changed path: staged, unstaged, and untracked alike.
+	changes := gitOutput(dir, "status", "--porcelain")
+
+	unpushedCount, _ := strconv.Atoi(strings.TrimSpace(unpushed)) // 0 when git failed
+	return repoStats{
+		branches:    strings.Count(branches, "\n"),
+		unpushed:    unpushedCount,
+		uncommitted: strings.Count(changes, "\n"),
 	}
-	// Unpushed commits: reachable from any local branch but no remote-tracking
-	// ref. With no remotes configured, --remotes is empty, so every commit on a
-	// branch counts — correct, since nothing is backed up anywhere.
-	if out, err := exec.Command("git", "-C", dir, "rev-list", "--count",
-		"--branches", "--not", "--remotes").Output(); err == nil {
-		s.unpushed, _ = strconv.Atoi(strings.TrimSpace(string(out)))
-	}
-	// Uncommitted files: one porcelain status line per changed path, counting
-	// staged, unstaged, and untracked entries alike.
-	if out, err := exec.Command("git", "-C", dir, "status", "--porcelain").Output(); err == nil {
-		s.uncommitted = countLines(string(out))
-	}
-	return s
 }
 
-func countLines(s string) int {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0
+// gitOutput returns what git prints for args in dir, or "" if it fails.
+func gitOutput(dir string, args ...string) string {
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
+	if err != nil {
+		return ""
 	}
-	return strings.Count(s, "\n") + 1
+	return string(out)
 }
 
 // FirstLine returns the first line of s with surrounding whitespace trimmed,

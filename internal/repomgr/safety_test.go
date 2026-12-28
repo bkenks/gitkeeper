@@ -18,15 +18,15 @@ func initRepo(t *testing.T, base, key string) string {
 	return dir
 }
 
-func TestParseRepoURLRejectsUnsafePaths(t *testing.T) {
+func TestNewCloneRejectsUnsafePaths(t *testing.T) {
 	for _, raw := range []string{
 		"https://github.com/../../etc/repo",
 		"https://github.com/a//b",
 		"https://github.com/a/./b",
 		"git@github.com:../repo.git",
 	} {
-		if u, err := ParseRepoURL(raw); err == nil {
-			t.Errorf("%s: parsed as %+v, want an error", raw, u)
+		if clone, err := NewClone(raw); err == nil {
+			t.Errorf("%s: parsed as %+v, want an error", raw, clone)
 		}
 	}
 }

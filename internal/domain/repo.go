@@ -6,12 +6,7 @@ import (
 	"time"
 )
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// Interface
-//
-// Repo (list.Item):
-//	- Represents a repository
-
+// Repo is one git repo under the repo directory, and an item of the repo list.
 type Repo struct {
 	Name, Path     string
 	AbsPath        string
@@ -28,7 +23,8 @@ type Repo struct {
 	UncommittedFiles int
 }
 
-func (r Repo) Title() string { return r.Name }
+// FilterValue is what the repo list's filter matches against.
+func (r Repo) FilterValue() string { return r.Name }
 
 // Namespace is the repo's path with its own name stripped — e.g. "bkenks" for
 // "bkenks/myrepo", or "foo/bar" for "foo/bar/repo". Empty for a repo sitting
@@ -39,30 +35,6 @@ func (r Repo) Namespace() string {
 		return ""
 	}
 	return ns
-}
-
-// ShowStats controls whether Description() includes the git stats summary
-// (branches, unpushed commits, uncommitted files). It's toggled from the repo
-// list; package-level to match the app's other view-state globals
-// (constants.WindowSize, the style vars).
-var ShowStats = true
-
-// ShowFullPath makes Description() lead with the repo's absolute path instead
-// of its namespace. Set from the settings screen.
-var ShowFullPath = false
-
-func (r Repo) Description() string {
-	line := r.Namespace()
-	if ShowFullPath {
-		line = r.AbsPath
-	}
-	if stats := r.GitStatsLabel(); ShowStats && stats != "" {
-		if line != "" {
-			line += "  ·  "
-		}
-		line += stats
-	}
-	return line
 }
 
 // GitStatsLabel summarizes local git state for the list row: branch count plus
@@ -90,7 +62,3 @@ func plural(n int, one, many string) string {
 	}
 	return many
 }
-func (r Repo) FilterValue() string { return r.Name }
-
-// End "Interface"
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////

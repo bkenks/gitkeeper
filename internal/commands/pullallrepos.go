@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/bkenks/gitkeeper/internal/config"
 	"github.com/bkenks/gitkeeper/internal/events"
 	"github.com/bkenks/gitkeeper/internal/repomgr"
 )
@@ -22,10 +23,9 @@ const pullTimeout = 2 * time.Minute
 // PullAllStarted carrying the total and that channel; the UI drains it via
 // WaitForPullCmd to drive a live progress bar. --ff-only guarantees we never
 // leave a repo half-merged, so repos that can't fast-forward are just skipped.
-func PullAllReposCmd() tea.Cmd {
-	snapshot := cfg().Clone()
+func PullAllReposCmd(cfg config.Config) tea.Cmd {
 	return func() tea.Msg {
-		found, err := repomgr.List(snapshot)
+		found, err := repomgr.List(cfg)
 		if err != nil {
 			ch := make(chan events.PullResult, 1)
 			ch <- events.PullResult{Reason: "scan failed: " + err.Error()}
@@ -33,31 +33,22 @@ func PullAllReposCmd() tea.Cmd {
 			return events.PullAllStarted{Total: 1, Results: ch}
 		}
 
-		paths := make([]string, 0, len(found))
-		for _, r := range found {
-			if r.AbsPath != "" {
-				paths = append(paths, r.AbsPath)
-			}
-		}
-
-		ch := make(chan events.PullResult, len(paths))
+		ch := make(chan events.PullResult, len(found))
 		go func() {
 			var wg sync.WaitGroup
 			sem := make(chan struct{}, 8) // cap concurrent network ops
-			for _, p := range paths {
-				wg.Add(1)
+			for _, repo := range found {
 				sem <- struct{}{}
-				go func(path string) {
-					defer wg.Done()
+				wg.Go(func() {
 					defer func() { <-sem }()
-					ch <- pullRepo(path)
-				}(p)
+					ch <- pullRepo(repo.AbsPath)
+				})
 			}
 			wg.Wait()
 			close(ch)
 		}()
 
-		return events.PullAllStarted{Total: len(paths), Results: ch}
+		return events.PullAllStarted{Total: len(found), Results: ch}
 	}
 }
 

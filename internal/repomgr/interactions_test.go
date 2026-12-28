@@ -1,16 +1,14 @@
-package domain
+package repomgr
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/bkenks/gitkeeper/internal/config"
 )
 
 func TestSaveInteractionWritesUnderTheBuildsDirName(t *testing.T) {
-	dataHome := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", dataHome)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
 	if err := SaveInteraction("bkenks/gitkeeper"); err != nil {
 		t.Fatalf("SaveInteraction: %v", err)
@@ -19,7 +17,7 @@ func TestSaveInteractionWritesUnderTheBuildsDirName(t *testing.T) {
 		t.Fatalf("SaveInteraction: %v", err)
 	}
 
-	dir := filepath.Join(dataHome, config.DirName())
+	dir := config.DataDir()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatalf("reading %s: %v", dir, err)
@@ -28,7 +26,7 @@ func TestSaveInteractionWritesUnderTheBuildsDirName(t *testing.T) {
 		t.Errorf("%s holds %v, want only interactions.json with no temp files left", dir, entries)
 	}
 
-	store := LoadInteractions()
+	store := loadInteractions()
 	if store["bkenks/gitkeeper"].IsZero() || store["acme/website"].IsZero() {
 		t.Errorf("store = %v, want both interactions recorded", store)
 	}

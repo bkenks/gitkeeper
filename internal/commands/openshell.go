@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"os"
 	"os/exec"
 
@@ -8,36 +9,14 @@ import (
 	"github.com/bkenks/gitkeeper/internal/events"
 )
 
-func resolveShell() string {
-	if s := cfg().Tools.Shell; s != "" {
-		return s
-	}
-	if s := os.Getenv("SHELL"); s != "" {
-		return s
-	}
-	return "/bin/sh"
+// resolveShell returns the configured shell, or else the login shell.
+func resolveShell(configured string) string {
+	return cmp.Or(configured, os.Getenv("SHELL"), "/bin/sh")
 }
 
-// ShellCommand builds the user's shell running command in dir.
-func ShellCommand(command, dir string) *exec.Cmd {
-	cmd := exec.Command(resolveShell(), "-c", command)
+// OpenShellCmd opens shell, or the login shell when it is empty, in dir.
+func OpenShellCmd(shell, dir string) tea.Cmd {
+	cmd := exec.Command(resolveShell(shell))
 	cmd.Dir = dir
-	return cmd
-}
-
-func OpenShellCmd(absPath string) tea.Cmd {
-	if absPath == "" {
-		return func() tea.Msg {
-			return events.Toast{Level: events.ToastError, Msg: "no repo path to open shell in"}
-		}
-	}
-
-	shell := resolveShell()
-	cmdBuilder := exec.Command(shell)
-	cmdBuilder.Dir = absPath
-
-	return tea.ExecProcess(
-		cmdBuilder,
-		func(err error) tea.Msg { return events.CmdComplete{Err: err} },
-	)
+	return tea.ExecProcess(cmd, func(err error) tea.Msg { return events.CmdComplete{Err: err} })
 }

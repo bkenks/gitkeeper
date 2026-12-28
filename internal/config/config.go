@@ -6,16 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/bkenks/gitkeeper/internal/atomicfile"
+	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/keybind"
 )
-
-// DefaultSortMode is the repo list ordering used when none is stored. It
-// mirrors domain.SortRecent, which config can't import without a cycle.
-const DefaultSortMode = "recent"
 
 type Tools struct {
 	Shell string `json:"shell"`
@@ -47,7 +43,7 @@ type UI struct {
 	// ("recent", "name-asc", "name-desc", "namespace"). The list's `S` key
 	// cycles it; this is the value restored on launch. An unknown value is
 	// resolved to the default when the app reads it.
-	SortMode string `json:"sortMode"`
+	SortMode domain.SortMode `json:"sortMode"`
 }
 
 type Behavior struct {
@@ -76,13 +72,8 @@ type Config struct {
 
 	Keybinds []Keybind `json:"keybinds"`
 
-	// LoadFailed is set when the config file exists but couldn't be read or
-	// parsed. The Config holds defaults, and Update refuses to write over the
-	// file until it is fixed. Not persisted.
-	LoadFailed bool `json:"-"`
-
-	// Warnings lists recoverable issues found while loading, such as a keybind
-	// that won't parse. Surfaced to the user at startup. Not persisted.
+	// Warnings lists issues found while loading, such as a file that won't parse
+	// or a keybind that can't run. Surfaced to the user at startup. Not persisted.
 	Warnings []string `json:"-"`
 }
 
@@ -91,7 +82,7 @@ func Default() Config {
 		UI: UI{
 			ShowFullPath: false,
 			ShowStats:    true,
-			SortMode:     DefaultSortMode,
+			SortMode:     domain.SortRecent,
 		},
 		Behavior: Behavior{
 			ConfirmDelete: true,
@@ -105,10 +96,6 @@ func Default() Config {
 // -ldflags "-X .../config.dirName=gitkeeper-dev" to build a dev binary that
 // is fully sandboxed from the normal gitkeeper directories.
 var dirName = "gitkeeper"
-
-// DirName is the per-build directory name ("gitkeeper", or "gitkeeper-dev" for
-// the dev binary) that every piece of on-disk state should be keyed by.
-func DirName() string { return dirName }
 
 // xdgDir returns the directory named by the XDG base directory variable
 // envVar, or $HOME joined with fallback when it is unset or not absolute, as
@@ -188,11 +175,11 @@ func Path() string {
 	return filepath.Join(xdgDir("XDG_CONFIG_HOME", ".config"), dirName, "config.json")
 }
 
-// Load reads the config file, writing a default file if none exists. If the file exists but can't be read or parsed, it
-// returns defaults with LoadFailed set.
+// Load reads the config file, writing a default file if none exists. If the
+// file exists but can't be read or parsed, it returns defaults with a warning,
+// and Update refuses to write over the file until it is fixed.
 func Load() Config {
-	path := Path()
-	cfg, err := readFile(path)
+	cfg, err := readFile(Path())
 	if errors.Is(err, os.ErrNotExist) {
 		cfg = Default()
 		if writeErr := Save(cfg); writeErr != nil {
@@ -202,7 +189,6 @@ func Load() Config {
 	}
 	if err != nil {
 		cfg = Default()
-		cfg.LoadFailed = true
 		cfg.Warnings = []string{fmt.Sprintf("using defaults, changes won't be saved: %v", err)}
 	}
 	return cfg
@@ -242,12 +228,11 @@ func readFile(path string) (Config, error) {
 // normalize backfills fields an older/partial file may have left empty so the
 // rest of the app can assume sane values.
 func normalize(cfg Config) Config {
-	d := Default()
 	if cfg.ReposDir != "" {
 		cfg.ReposDir = normalizeDir(cfg.ReposDir)
 	}
 	if cfg.UI.SortMode == "" {
-		cfg.UI.SortMode = d.UI.SortMode
+		cfg.UI.SortMode = Default().UI.SortMode
 	}
 	if cfg.Keybinds == nil {
 		cfg.Keybinds = []Keybind{}
@@ -289,21 +274,9 @@ func normalizeDir(dir string) string {
 // place, so a crash (or two gitkeeper processes writing at once) can't
 // leave a half-written config behind.
 func Save(cfg Config) error {
-	if cfg.LoadFailed {
-		return errors.New("config file couldn't be read at startup; " +
-			"fix it and restart before saving")
-	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}
 	return atomicfile.Write(Path(), data)
-}
-
-// Clone returns a copy of the config that shares no maps or slices with c, so
-// it can be read from another goroutine while c is changed.
-func (c Config) Clone() Config {
-	c.Keybinds = slices.Clone(c.Keybinds)
-	c.Warnings = slices.Clone(c.Warnings)
-	return c
 }

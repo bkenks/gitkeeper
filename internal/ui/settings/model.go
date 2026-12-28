@@ -10,6 +10,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/bkenks/gitkeeper/internal/commands"
 	"github.com/bkenks/gitkeeper/internal/config"
+	"github.com/bkenks/gitkeeper/internal/constants"
 	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/events"
 	"github.com/bkenks/gitkeeper/internal/styles"
@@ -28,8 +29,7 @@ type Model struct {
 func New(cfg config.Config) *Model {
 	m := &Model{draft: &cfg}
 	m.fields = m.newFields()
-	m.form = huh.NewForm(huh.NewGroup(m.fields...)).
-		WithKeyMap(styles.FormKeyMap()).WithShowHelp(false).WithTheme(styles.FormTheme)
+	m.form = styles.NewForm(styles.FormKeyMap(), m.fields...)
 	m.resize()
 	return m
 }
@@ -40,7 +40,7 @@ func (m *Model) newFields() []huh.Field {
 		toggle("Confirm before deleting", &d.Behavior.ConfirmDelete),
 		toggle("Show full path on rows", &d.UI.ShowFullPath),
 		toggle("Show git stats on rows", &d.UI.ShowStats),
-		huh.NewSelect[string]().Title("Sort repos by").Inline(true).
+		huh.NewSelect[domain.SortMode]().Title("Sort repos by").Inline(true).
 			Options(sortOptions()...).
 			Value(&d.UI.SortMode),
 	}
@@ -78,10 +78,10 @@ func colorInput(title, use string, fallback colorful.Color, value *string) *huh.
 		Value(value).Validate(validateColor)
 }
 
-func sortOptions() []huh.Option[string] {
-	options := make([]huh.Option[string], 0, len(domain.SortModes))
+func sortOptions() []huh.Option[domain.SortMode] {
+	options := make([]huh.Option[domain.SortMode], 0, len(domain.SortModes))
 	for _, mode := range domain.SortModes {
-		options = append(options, huh.NewOption(mode.Label(), string(mode)))
+		options = append(options, huh.NewOption(mode.Label(), mode))
 	}
 	return options
 }
@@ -129,5 +129,5 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) resize() { m.form = styles.FitForm(m.form, title) }
 
 func (m *Model) View() tea.View {
-	return tea.NewView(styles.RenderFormScreen(title, m.form, styles.SaveKey, styles.BackKey))
+	return tea.NewView(styles.RenderFormScreen(title, m.form, styles.SaveKey, constants.BackKey))
 }

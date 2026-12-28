@@ -46,7 +46,7 @@ func TestSettingsSaveDoesNotOverwriteUnparseableConfig(t *testing.T) {
 	}
 	m := New(config.Load(), "test")
 
-	edited := m.cfg.Clone()
+	edited := m.cfg
 	edited.Behavior.ConfirmDelete = false
 	m.Update(events.SettingsChanged{Config: edited})
 

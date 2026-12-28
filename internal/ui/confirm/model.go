@@ -18,105 +18,62 @@ const (
 )
 
 type Model struct {
-	RepoPath string // display path (repo key)
-	AbsPath  string // on-disk path passed to the delete command
-	cursor   choice
+	repo      domain.Repo
+	onConfirm tea.Cmd
+	cursor    choice
 }
 
-func New() *Model {
+// New asks whether to delete repo, running onConfirm if so.
+func New(repo domain.Repo, onConfirm tea.Cmd) *Model {
 	return &Model{
-		cursor: choiceNo, // default to "No" for safety
+		repo:      repo,
+		onConfirm: onConfirm,
+		cursor:    choiceNo, // default to "No" for safety
 	}
 }
 
-func (m *Model) Init() tea.Cmd {
-	return nil
-}
+func (m *Model) Init() tea.Cmd { return nil }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var cmds []tea.Cmd
-
-	switch msg := msg.(type) {
-	case tea.KeyPressMsg:
-		switch {
-		case key.Matches(msg, constants.ConfirmKeyMap.Left):
-			m.cursor = choiceYes
-		case key.Matches(msg, constants.ConfirmKeyMap.Right):
-			m.cursor = choiceNo
-		case key.Matches(msg, constants.ConfirmKeyMap.Activate):
-			if m.cursor == choiceYes {
-				cmds = append(cmds, commands.DeleteRepoCmd(m.RepoPath, m.AbsPath))
-			}
-			cmds = append(cmds, commands.SetState(domain.StateMain))
-		case key.Matches(msg, constants.ConfirmKeyMap.Proceed):
-			cmds = append(cmds,
-				commands.DeleteRepoCmd(m.RepoPath, m.AbsPath),
-				commands.SetState(domain.StateMain),
-			)
-		case key.Matches(msg, constants.GlobalKeyMap.Quit):
-			return m, tea.Quit
-		case key.Matches(msg, constants.ConfirmKeyMap.Exit):
-			cmds = append(cmds,
-				commands.SetState(domain.StateMain),
-			)
-		}
+	keyMsg, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return m, nil
 	}
 
-	cmd := tea.Batch(cmds...)
-	return m, cmd
+	keys := constants.ConfirmKeyMap
+	isYes := key.Matches(keyMsg, keys.Activate) && m.cursor == choiceYes
+	switch {
+	case key.Matches(keyMsg, keys.Left):
+		m.cursor = choiceYes
+	case key.Matches(keyMsg, keys.Right):
+		m.cursor = choiceNo
+	case isYes, key.Matches(keyMsg, keys.Proceed):
+		return m, tea.Batch(m.onConfirm, commands.SetState(domain.StateMain))
+	case key.Matches(keyMsg, keys.Activate, constants.BackKey):
+		return m, commands.SetState(domain.StateMain)
+	case key.Matches(keyMsg, constants.QuitKey):
+		return m, tea.Quit
+	}
+	return m, nil
 }
 
 func (m *Model) View() tea.View {
-
-	title := styles.DialogTitleStyle.Render(
-		"Delete Repository")
-
-	subtitle := styles.DialogSubtitleStyle.Render(
-		"Are you sure you want to delete this repository?")
-
-	repoPath := styles.DialogRepoPath.Render(m.RepoPath)
-
-	buttons := m.buttonRow()
-
-	helpKeys := styles.DialogHelpStyle.Render(
-		domain.FormatBindingsInline(
-			constants.ConfirmKeyMap.HelpBinds(constants.Short),
-		),
-	)
-
-	content := lipgloss.JoinVertical(
+	return tea.NewView(styles.RenderDialog(lipgloss.JoinVertical(
 		lipgloss.Center,
-		title,
-		subtitle,
-		repoPath,
-		buttons,
+		styles.DialogTitleStyle.Render("Delete Repository"),
+		styles.DialogSubtitleStyle.Render("Are you sure you want to delete this repository?"),
+		styles.DialogRepoPath.Render(m.repo.Path),
+		m.buttonRow(),
 		"",
-		helpKeys,
-	)
-
-	renderedDialog := styles.DialogStyle.Render(content)
-
-	width, height := styles.ContentSize(0)
-	placedContent := lipgloss.Place(
-		width,
-		height,
-		lipgloss.Center,
-		lipgloss.Center,
-		renderedDialog,
-	)
-
-	return tea.NewView(placedContent)
+		styles.Help.ShortHelpView(constants.ConfirmKeyMap.ShortHelp()),
+	)))
 }
 
 // buttonRow renders the Yes/No pair, highlighting the one under the cursor.
 func (m *Model) buttonRow() string {
-	yes, no := "Yes, delete", "Cancel"
+	yes, no := styles.UnselectedButton, styles.SelectedButton
 	if m.cursor == choiceYes {
-		yes = styles.SelectedButton.Render(yes)
-		no = styles.UnselectedButton.Render(no)
-	} else {
-		yes = styles.UnselectedButton.Render(yes)
-		no = styles.SelectedButton.Render(no)
+		yes, no = no, yes
 	}
-	return lipgloss.JoinHorizontal(lipgloss.Top, yes, no)
+	return lipgloss.JoinHorizontal(lipgloss.Top, yes.Render("Yes, delete"), no.Render("Cancel"))
 }

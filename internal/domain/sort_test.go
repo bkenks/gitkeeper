@@ -3,23 +3,21 @@ package domain
 import (
 	"testing"
 	"time"
-
-	"charm.land/bubbles/v2/list"
 )
 
-func repoItems() []list.Item {
+func repoItems() []Repo {
 	now := time.Now()
-	return []list.Item{
-		Repo{Name: "beta", Path: "acme/beta", LastInteracted: now.Add(-time.Hour)},
-		Repo{Name: "alpha", Path: "zulu/alpha"},
-		Repo{Name: "Gamma", Path: "acme/Gamma", LastInteracted: now},
+	return []Repo{
+		{Name: "beta", Path: "acme/beta", LastInteracted: now.Add(-time.Hour)},
+		{Name: "alpha", Path: "zulu/alpha"},
+		{Name: "Gamma", Path: "acme/Gamma", LastInteracted: now},
 	}
 }
 
-func names(items []list.Item) []string {
+func names(items []Repo) []string {
 	out := make([]string, len(items))
 	for i, it := range items {
-		out[i] = it.(Repo).Name
+		out[i] = it.Name
 	}
 	return out
 }

@@ -1,7 +1,6 @@
 package styles
 
 import (
-	"fmt"
 	"image/color"
 
 	"charm.land/bubbles/v2/help"
@@ -12,8 +11,6 @@ import (
 // The colors and every style built from them are set by Apply, which init runs
 // with the default palette; rebuildStyles is their one definition.
 var (
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-	// Colors
 	Main        color.Color
 	OnMain      color.Color
 	MainText    color.Color
@@ -26,89 +23,31 @@ var (
 	Surface     color.Color
 	OnSurface   color.Color
 
-	// End "Colors"
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-	// Terminal Window
-
-	DocStyle = lipgloss.NewStyle().
-			Margin(3, 1)
+	DocStyle = lipgloss.NewStyle().Margin(3, 1)
 
 	// FullDocStyle frames full-bleed screens the same way DocStyle does
 	// horizontally but with no vertical margin, so their content spans the
 	// terminal edge to edge. The clone screen's URL textarea uses this.
-	FullDocStyle = lipgloss.NewStyle().
-			Margin(0, 1)
-
-	// End "Terminal Window"
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-	// Menu
+	FullDocStyle = lipgloss.NewStyle().Margin(0, 1)
 
 	MenuTitle lipgloss.Style
 
-	MenuHelpStyle = lipgloss.NewStyle().
-			Margin(1, 0, 0, 2)
-
-	MenuSubStyle lipgloss.Style
-
-	// End "Menu"
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-	// Buttons
-
-	ButtonStyle = lipgloss.NewStyle().
-			Padding(0, 2).
-			Margin(0, 1)
-
+	ButtonStyle      = lipgloss.NewStyle().Padding(0, 2).Margin(0, 1)
 	SelectedButton   lipgloss.Style
 	UnselectedButton lipgloss.Style
 
-	// End "Buttons"
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
+	DialogStyle         lipgloss.Style
+	DialogTitleStyle    lipgloss.Style
+	DialogSubtitleStyle = lipgloss.NewStyle().MarginBottom(1)
+	DialogRepoPath      lipgloss.Style
 
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-	// Dialog
-
-	DialogStyle      lipgloss.Style
-	DialogTitleStyle lipgloss.Style
-
-	DialogHelpStyle = lipgloss.NewStyle()
-
-	DialogSubtitleStyle = lipgloss.NewStyle().
-				MarginBottom(1)
-
-	DialogRepoPath lipgloss.Style
-
-	// End "Dialog"
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-	// Status footer / toasts
-
-	ToastIdleStyle = lipgloss.NewStyle().
-			Padding(0, 1)
-
+	ToastIdleStyle  = lipgloss.NewStyle().Padding(0, 1)
 	ToastInfoStyle  lipgloss.Style
 	ToastErrorStyle lipgloss.Style
 
-	// End "Status footer / toasts"
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-	// Help
-	//
-	// Help is the shared bubbles/help renderer used by the non-list screens
-	// (confirm, clone) so their key hints match the palette and separators the
-	// list screens already render through help internally.
-
+	// Help is the shared bubbles/help renderer, so key hints outside the lists
+	// match the ones the lists render themselves.
 	Help help.Model
-
-	// End "Help"
-	///////////////////////////////////////////////////////////////////////////////////////////////////////////////
 )
 
 // newHelpModel builds a help.Model styled from the current palette. Rebuilt by
@@ -133,42 +72,19 @@ func Subtle(s string) string { return lipgloss.NewStyle().Foreground(Muted).Rend
 
 // RenderToast renders the footer toast at the given opacity (0..1), blending its
 // text color toward the terminal background so it can fade in and out. width is
-// the full footer width; opacity>=1 renders at the plain palette color.
+// the full footer width.
 func RenderToast(msg string, isError bool, opacity float64, width int) string {
-	base, target := ToastInfoStyle, Subdued
+	style, text := ToastInfoStyle, Subdued
 	if isError {
-		base, target = ToastErrorStyle, Accent
+		style, text = ToastErrorStyle, Accent
 	}
-	if opacity < 0 {
-		opacity = 0
-	}
-	if opacity > 1 {
-		opacity = 1
-	}
-
-	if hex, ok := resolveHex(target); ok && opacity < 1 {
-		bg := "#e4e4e4"
+	if opacity < 1 {
+		background := mustHex("#e4e4e4")
 		if IsDark {
-			bg = "#1c1c1c"
+			background = mustHex("#1c1c1c")
 		}
-		to, err1 := colorful.Hex(hex)
-		from, err2 := colorful.Hex(bg)
-		if err1 == nil && err2 == nil {
-			base = base.Foreground(lipgloss.Color(from.BlendLab(to, opacity).Clamped().Hex()))
-		}
+		to, _ := colorful.MakeColor(text)
+		style = style.Foreground(lipgloss.Color(background.BlendLab(to, opacity).Clamped().Hex()))
 	}
-	return base.Width(width).Render(msg)
+	return style.Width(width).Render(msg)
 }
-
-// resolveHex extracts a hex string from a palette color for RGB blending.
-// ANSI-indexed colors have no hex to blend, so they report false and skip the
-// fade.
-func resolveHex(c color.Color) (string, bool) {
-	if rgb, ok := c.(color.RGBA); ok {
-		return fmt.Sprintf("#%02x%02x%02x", rgb.R, rgb.G, rgb.B), true
-	}
-	return "", false
-}
-
-// End "Selection-list helpers"
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////

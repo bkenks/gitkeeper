@@ -16,11 +16,10 @@ import (
 // RunKeybindCmd hands the whole terminal to the keybind's command in dir. When
 // the command ends gitkeeper comes back right away if the keybind returns on
 // exit, and otherwise once enter is pressed, so its output can be read.
-func RunKeybindCmd(bind config.Keybind, dir string) tea.Cmd {
-	handoff := &keybindHandoff{
-		cmd:         ShellCommand(bind.Command, dir),
-		shouldPause: !bind.ReturnOnExit,
-	}
+func RunKeybindCmd(shell string, bind config.Keybind, dir string) tea.Cmd {
+	cmd := exec.Command(resolveShell(shell), "-c", bind.Command)
+	cmd.Dir = dir
+	handoff := &keybindHandoff{cmd: cmd, shouldPause: !bind.ReturnOnExit}
 	return tea.Exec(handoff, func(err error) tea.Msg { return events.CmdComplete{Err: err} })
 }
 

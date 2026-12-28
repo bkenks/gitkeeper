@@ -9,6 +9,7 @@ import (
 	"github.com/bkenks/gitkeeper/internal/config"
 	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/events"
+	"github.com/bkenks/gitkeeper/internal/ui/formtest"
 )
 
 // configWithReposDir is the default config with an existing repo directory,
@@ -62,7 +63,7 @@ func TestChosenReposDirIsCreatedSavedAndOpensTheList(t *testing.T) {
 		t.Errorf("saved reposDir = %q, want %q", got, dir)
 	}
 	var reopened bool
-	for _, msg := range collectMsgs(cmd) {
+	for _, msg := range formtest.RunCmd(cmd) {
 		if state, ok := msg.(events.SetState); ok && state.State == domain.StateMain {
 			reopened = true
 			m.Update(msg)
@@ -87,7 +88,7 @@ func TestReposDirThatCantBeCreatedKeepsThePromptOpen(t *testing.T) {
 		t.Errorf("state = %v, want the repo directory prompt", m.state)
 	}
 	var toasted bool
-	for _, msg := range collectMsgs(cmd) {
+	for _, msg := range formtest.RunCmd(cmd) {
 		if toast, ok := msg.(events.Toast); ok && strings.Contains(toast.Msg, "couldn't use") {
 			toasted = true
 		}

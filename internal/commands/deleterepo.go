@@ -6,12 +6,10 @@ import (
 	"github.com/bkenks/gitkeeper/internal/repomgr"
 )
 
-// DeleteRepoCmd removes the repo stored under key at absPath, along with any
-// namespace parents it leaves empty.
-func DeleteRepoCmd(key, absPath string) tea.Cmd {
-	baseDir := cfg().RepoRoot()
+// DeleteRepoCmd removes the repo at absPath, along with any namespace parents
+// under baseDir it leaves empty.
+func DeleteRepoCmd(baseDir, absPath string) tea.Cmd {
 	return func() tea.Msg {
-		err := repomgr.Remove(baseDir, absPath)
-		return events.RepoDeleted{Key: key, Err: err}
+		return events.RepoDeleted{Err: repomgr.Remove(baseDir, absPath)}
 	}
 }
