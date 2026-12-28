@@ -31,7 +31,9 @@ func List(cfg config.Config) ([]domain.Repo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolving %s: %w", base, err)
 	}
-	interactions := loadInteractions()
+	// Without a readable history the recency sort is just less useful, and
+	// SaveInteraction reports the problem the next time a repo is opened.
+	interactions, _ := loadInteractions()
 
 	var repos []domain.Repo
 	err = filepath.WalkDir(root, func(walked string, d os.DirEntry, err error) error {

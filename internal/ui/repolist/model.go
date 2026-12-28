@@ -237,10 +237,10 @@ func (m *Model) startPull() tea.Cmd {
 }
 
 // recordInteraction marks the repo as just used, for the recency sort. It
-// returns an error toast if that can't be saved, or nil.
+// returns an error toast if there was a problem saving that, or nil.
 func recordInteraction(key string) tea.Cmd {
 	if err := repomgr.SaveInteraction(key); err != nil {
-		return commands.ToastCmd(events.ToastError, fmt.Sprintf("couldn't record recent use: %v", err))
+		return commands.ToastCmd(events.ToastError, err.Error())
 	}
 	return nil
 }
