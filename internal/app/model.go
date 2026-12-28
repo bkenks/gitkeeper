@@ -91,148 +91,144 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		constants.WindowSize = msg
 
-	case events.Event:
-		switch msg := msg.(type) {
+	case events.SetState:
+		switch msg.State {
+		case domain.StateMain:
+			cmds = append(cmds, m.showMainOrReposDir())
+		case domain.StateCloneRepo:
+			cmds = append(cmds, m.show(msg.State, clonerepos.New()))
+		case domain.StateSettings:
+			cmds = append(cmds, m.show(msg.State, settings.New(m.cfg)))
+		case domain.StateKeybinds:
+			cmds = append(cmds, m.show(msg.State, keybinds.New(m.cfg, m.main.ReservedKeys())))
+		}
 
-		case events.SetState:
-			switch msg.State {
-			case domain.StateMain:
-				cmds = append(cmds, m.showMainOrReposDir())
-			case domain.StateCloneRepo:
-				cmds = append(cmds, m.show(msg.State, clonerepos.New()))
-			case domain.StateSettings:
-				cmds = append(cmds, m.show(msg.State, settings.New(m.cfg)))
-			case domain.StateKeybinds:
-				cmds = append(cmds, m.show(msg.State, keybinds.New(m.cfg, m.main.ReservedKeys())))
-			}
+	case events.DeleteRequested:
+		cmd := commands.DeleteRepoCmd(m.cfg.RepoRoot(), msg.Repo.AbsPath)
+		if m.cfg.Behavior.ConfirmDelete {
+			cmd = m.show(domain.StateConfirmDelete, confirm.New(msg.Repo, cmd))
+		}
+		cmds = append(cmds, cmd)
 
-		case events.DeleteRequested:
-			cmd := commands.DeleteRepoCmd(m.cfg.RepoRoot(), msg.Repo.AbsPath)
-			if m.cfg.Behavior.ConfirmDelete {
-				cmd = m.show(domain.StateConfirmDelete, confirm.New(msg.Repo, cmd))
+	case events.StartRepoClone:
+		// Parse each pasted URL and clone it as given.
+		var clones []repomgr.Clone
+		var bad int
+		seen := map[string]bool{}
+		for _, raw := range msg.RepoUrls {
+			if strings.TrimSpace(raw) == "" {
+				continue
 			}
-			cmds = append(cmds, cmd)
+			clone, err := repomgr.NewClone(raw)
+			if err != nil {
+				bad++
+				continue
+			}
+			if seen[clone.Key] {
+				continue // the same repo pasted twice would clone into one directory
+			}
+			seen[clone.Key] = true
+			clones = append(clones, clone)
+		}
+		if bad > 0 {
+			cmds = append(cmds, m.toastCmd(events.ToastError, fmt.Sprintf("%d url(s) couldn't be parsed", bad)))
+		}
+		cmds = append(cmds, commands.SetState(domain.StateMain))
+		m.cloneTotal = len(clones)
+		m.cloneDone = 0
+		m.cloneFail = 0
+		if len(clones) > 0 {
+			cmds = append(cmds, commands.CloneReposExecCmd(m.cfg.RepoRoot(), clones))
+		}
 
-		case events.StartRepoClone:
-			// Parse each pasted URL and clone it as given.
-			var clones []repomgr.Clone
-			var bad int
-			seen := map[string]bool{}
-			for _, raw := range msg.RepoUrls {
-				if strings.TrimSpace(raw) == "" {
-					continue
-				}
-				clone, err := repomgr.NewClone(raw)
-				if err != nil {
-					bad++
-					continue
-				}
-				if seen[clone.Key] {
-					continue // the same repo pasted twice would clone into one directory
-				}
-				seen[clone.Key] = true
-				clones = append(clones, clone)
-			}
-			if bad > 0 {
-				cmds = append(cmds, m.toastCmd(events.ToastError, fmt.Sprintf("%d url(s) couldn't be parsed", bad)))
-			}
-			cmds = append(cmds, commands.SetState(domain.StateMain))
-			m.cloneTotal = len(clones)
-			m.cloneDone = 0
-			m.cloneFail = 0
-			if len(clones) > 0 {
-				cmds = append(cmds, commands.CloneReposExecCmd(m.cfg.RepoRoot(), clones))
-			}
-
-		case events.CloneRepoExec:
-			if msg.Err != nil {
-				m.cloneFail++
-			}
-			if m.cloneDone < m.cloneTotal {
-				m.cloneDone++
-			}
-			if m.cloneDone == m.cloneTotal {
-				summary := fmt.Sprintf("cloned %d/%d", m.cloneTotal-m.cloneFail, m.cloneTotal)
-				cmds = append(cmds,
-					commands.RefreshReposCmd(m.cfg),
-					m.toastCmd(events.ToastInfo, summary),
-				)
-			}
-
-		case events.KeybindsChanged:
-			cmds = append(cmds, m.saveKeybinds(msg.Keybinds))
-
-		case events.OpenRepoSettings:
-			cmds = append(cmds, m.show(domain.StateRepoSettings, reposettings.New(msg.Key)))
-
-		case events.RepoDeleted:
-			if msg.Err != nil {
-				cmds = append(cmds, m.toastCmd(events.ToastError, fmt.Sprintf("delete failed: %v", msg.Err)))
-			} else {
-				cmds = append(cmds, m.toastCmd(events.ToastInfo, "repo deleted"))
-			}
-			cmds = append(cmds, commands.RefreshReposCmd(m.cfg))
-
-		case events.PullAllReposComplete:
+	case events.CloneRepoExec:
+		if msg.Err != nil {
+			m.cloneFail++
+		}
+		if m.cloneDone < m.cloneTotal {
+			m.cloneDone++
+		}
+		if m.cloneDone == m.cloneTotal {
+			summary := fmt.Sprintf("cloned %d/%d", m.cloneTotal-m.cloneFail, m.cloneTotal)
 			cmds = append(cmds,
 				commands.RefreshReposCmd(m.cfg),
-				m.toastCmd(events.ToastInfo, msg.Summary()),
+				m.toastCmd(events.ToastInfo, summary),
 			)
-
-		case events.ReposRefreshed:
-			cmds = append(cmds, m.main.SetRepos(msg.Repos))
-
-		case events.SortModeChanged:
-			setMode := func(c *config.Config) { c.UI.SortMode = msg.Mode }
-			if cmd := m.saveConfig("sort order", setMode); cmd != nil {
-				cmds = append(cmds, cmd)
-			} else {
-				cmds = append(cmds, m.toastCmd(events.ToastInfo, "sorted by "+msg.Mode.Label()))
-			}
-
-		case events.CmdComplete:
-			if msg.Err != nil {
-				cmds = append(cmds, m.toastCmd(events.ToastError, fmt.Sprintf("command failed: %v", msg.Err)))
-			}
-			cmds = append(cmds, commands.RefreshReposCmd(m.cfg))
-
-		case events.Toast:
-			m.toast = msg.Msg
-			m.toastLevel = msg.Level
-			m.toastSeq++
-			m.toastOpacity = 0
-			m.toastPhase = toastFadeIn
-			cmds = append(cmds, toastTick(m.toastSeq))
-
-		case events.ToastAnim:
-			if msg.Seq != m.toastSeq {
-				break // stale animation from a superseded toast
-			}
-			switch m.toastPhase {
-			case toastFadeIn:
-				if m.toastOpacity += toastFadeStep; m.toastOpacity >= 1 {
-					m.toastOpacity = 1
-					m.toastPhase = toastHolding
-					cmds = append(cmds, tea.Tick(toastHold, toastAnimMsg(msg.Seq)))
-				} else {
-					cmds = append(cmds, toastTick(msg.Seq))
-				}
-			case toastHolding:
-				m.toastPhase = toastFadeOut
-				cmds = append(cmds, toastTick(msg.Seq))
-			case toastFadeOut:
-				if m.toastOpacity -= toastFadeStep; m.toastOpacity <= 0 {
-					m.toastOpacity = 0
-					m.toast = ""
-				} else {
-					cmds = append(cmds, toastTick(msg.Seq))
-				}
-			}
-		case events.SettingsChanged:
-			cmds = append(cmds, m.applySettings(msg.Config))
-		case events.ReposDirChosen:
-			cmds = append(cmds, m.applyReposDir(msg.Dir))
 		}
+
+	case events.KeybindsChanged:
+		cmds = append(cmds, m.saveKeybinds(msg.Keybinds))
+
+	case events.OpenRepoSettings:
+		cmds = append(cmds, m.show(domain.StateRepoSettings, reposettings.New(msg.Key)))
+
+	case events.RepoDeleted:
+		if msg.Err != nil {
+			cmds = append(cmds, m.toastCmd(events.ToastError, fmt.Sprintf("delete failed: %v", msg.Err)))
+		} else {
+			cmds = append(cmds, m.toastCmd(events.ToastInfo, "repo deleted"))
+		}
+		cmds = append(cmds, commands.RefreshReposCmd(m.cfg))
+
+	case events.PullAllReposComplete:
+		cmds = append(cmds,
+			commands.RefreshReposCmd(m.cfg),
+			m.toastCmd(events.ToastInfo, msg.Summary()),
+		)
+
+	case events.ReposRefreshed:
+		cmds = append(cmds, m.main.SetRepos(msg.Repos))
+
+	case events.SortModeChanged:
+		setMode := func(c *config.Config) { c.UI.SortMode = msg.Mode }
+		if cmd := m.saveConfig("sort order", setMode); cmd != nil {
+			cmds = append(cmds, cmd)
+		} else {
+			cmds = append(cmds, m.toastCmd(events.ToastInfo, "sorted by "+msg.Mode.Label()))
+		}
+
+	case events.CmdComplete:
+		if msg.Err != nil {
+			cmds = append(cmds, m.toastCmd(events.ToastError, fmt.Sprintf("command failed: %v", msg.Err)))
+		}
+		cmds = append(cmds, commands.RefreshReposCmd(m.cfg))
+
+	case events.Toast:
+		m.toast = msg.Msg
+		m.toastLevel = msg.Level
+		m.toastSeq++
+		m.toastOpacity = 0
+		m.toastPhase = toastFadeIn
+		cmds = append(cmds, toastTick(m.toastSeq))
+
+	case events.ToastAnim:
+		if msg.Seq != m.toastSeq {
+			break // stale animation from a superseded toast
+		}
+		switch m.toastPhase {
+		case toastFadeIn:
+			if m.toastOpacity += toastFadeStep; m.toastOpacity >= 1 {
+				m.toastOpacity = 1
+				m.toastPhase = toastHolding
+				cmds = append(cmds, tea.Tick(toastHold, toastAnimMsg(msg.Seq)))
+			} else {
+				cmds = append(cmds, toastTick(msg.Seq))
+			}
+		case toastHolding:
+			m.toastPhase = toastFadeOut
+			cmds = append(cmds, toastTick(msg.Seq))
+		case toastFadeOut:
+			if m.toastOpacity -= toastFadeStep; m.toastOpacity <= 0 {
+				m.toastOpacity = 0
+				m.toast = ""
+			} else {
+				cmds = append(cmds, toastTick(msg.Seq))
+			}
+		}
+	case events.SettingsChanged:
+		cmds = append(cmds, m.applySettings(msg.Config))
+	case events.ReposDirChosen:
+		cmds = append(cmds, m.applyReposDir(msg.Dir))
 	}
 
 	var cmd tea.Cmd

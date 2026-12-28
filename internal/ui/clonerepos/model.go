@@ -1,6 +1,8 @@
 package clonerepos
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
@@ -8,6 +10,7 @@ import (
 	"github.com/bkenks/gitkeeper/internal/commands"
 	"github.com/bkenks/gitkeeper/internal/constants"
 	"github.com/bkenks/gitkeeper/internal/domain"
+	"github.com/bkenks/gitkeeper/internal/events"
 	"github.com/bkenks/gitkeeper/internal/styles"
 )
 
@@ -53,7 +56,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, constants.CloneRepoKeyMap.Exit):
 			return m, commands.SetState(domain.StateMain)
 		case key.Matches(msg, constants.CloneRepoKeyMap.Proceed):
-			return m, commands.StartCloneReposCmd(m.textarea.Value())
+			urls := strings.Split(strings.TrimSpace(m.textarea.Value()), "\n")
+			return m, func() tea.Msg { return events.StartRepoClone{RepoUrls: urls} }
 		}
 		return m, m.updateTextarea(msg)
 	}

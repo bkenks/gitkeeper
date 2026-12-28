@@ -237,14 +237,15 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
 		if repo.AbsPath == "" {
 			break
 		}
-		cmds = append(cmds, commands.OpenRepoSettingsCmd(repo.Path))
+		cmds = append(cmds, func() tea.Msg { return events.OpenRepoSettings{Key: repo.Path} })
 
 	case key.Matches(msg, constants.RepoListKeyMap.ToggleStats):
 		m.showStats = !m.showStats
 		m.updateDelegate()
 
 	case key.Matches(msg, constants.RepoListKeyMap.CycleSort):
-		cmds = append(cmds, m.setSort(m.sort.Next()), commands.SortModeChangedCmd(m.sort))
+		mode := m.sort.Next()
+		cmds = append(cmds, m.setSort(mode), func() tea.Msg { return events.SortModeChanged{Mode: mode} })
 
 	default:
 		return m.runKeybind(msg)

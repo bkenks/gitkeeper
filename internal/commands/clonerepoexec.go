@@ -19,7 +19,7 @@ func CloneReposExecCmd(baseDir string, clones []repomgr.Clone) tea.Cmd {
 		cmds = append(cmds, tea.ExecProcess(
 			exec.Command("git", "clone", clone.URL, dest),
 			func(err error) tea.Msg {
-				return events.CloneRepoExec{Clone: clone, Err: err}
+				return events.CloneRepoExec{Err: err}
 			},
 		))
 	}
