@@ -1,11 +1,15 @@
 package repomgr
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/bkenks/gitkeeper/internal/config"
 )
 
 func TestNewCloneKeysByNamespaceAndName(t *testing.T) {
@@ -51,6 +55,48 @@ func mustGit(t *testing.T, dir string, args ...string) {
 	}
 }
 
+func TestListReportsEachReposOwnStats(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	base := t.TempDir()
+	for i := range 20 {
+		dir := initRepo(t, base, fmt.Sprintf("me/repo%d", i))
+		for file := range i {
+			if err := os.WriteFile(filepath.Join(dir, strconv.Itoa(file)), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	broken := initRepo(t, base, "me/broken")
+	if err := os.WriteFile(filepath.Join(broken, ".git", "index"), []byte("junk"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	repos, err := List(config.Config{ReposDir: base})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repos) != 21 {
+		t.Fatalf("List found %d repos, want 21", len(repos))
+	}
+	for _, repo := range repos {
+		if repo.StatsFailed != (repo.Name == "broken") {
+			t.Errorf("%s: StatsFailed = %v", repo.Name, repo.StatsFailed)
+		}
+		if want := fmt.Sprintf("repo%d", repo.UncommittedFiles); !repo.StatsFailed && repo.Name != want {
+			t.Errorf("%s has %d uncommitted files, which are %s's", repo.Name, repo.UncommittedFiles, want)
+		}
+	}
+}
+
+func mustStats(t *testing.T, dir string) repoStats {
+	t.Helper()
+	stats, err := gitStats(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stats
+}
+
 func TestGitStats(t *testing.T) {
 	dir := t.TempDir()
 	mustGit(t, dir, "init")
@@ -58,7 +104,7 @@ func TestGitStats(t *testing.T) {
 	mustGit(t, dir, "config", "user.name", "T")
 
 	// Fresh repo, no commits yet: no branches, nothing unpushed, clean.
-	if s := gitStats(dir); s.branches != 0 || s.unpushed != 0 || s.uncommitted != 0 {
+	if s := mustStats(t, dir); s.branches != 0 || s.unpushed != 0 || s.uncommitted != 0 {
 		t.Fatalf("empty repo: got %+v", s)
 	}
 
@@ -68,7 +114,7 @@ func TestGitStats(t *testing.T) {
 	}
 	mustGit(t, dir, "add", "a.txt")
 	mustGit(t, dir, "commit", "-m", "first")
-	if s := gitStats(dir); s.branches != 1 || s.unpushed != 1 || s.uncommitted != 0 {
+	if s := mustStats(t, dir); s.branches != 1 || s.unpushed != 1 || s.uncommitted != 0 {
 		t.Fatalf("after commit: got %+v", s)
 	}
 
@@ -81,7 +127,7 @@ func TestGitStats(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte("new"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if s := gitStats(dir); s.branches != 2 || s.uncommitted != 2 {
+	if s := mustStats(t, dir); s.branches != 2 || s.uncommitted != 2 {
 		t.Fatalf("two branches + two uncommitted: got %+v", s)
 	}
 }

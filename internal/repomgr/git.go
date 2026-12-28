@@ -5,8 +5,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/bkenks/gitkeeper/internal/config"
 	"github.com/bkenks/gitkeeper/internal/domain"
@@ -52,19 +54,39 @@ func List(cfg config.Config) ([]domain.Repo, error) {
 		}
 		path := filepath.Join(base, rel)
 		key := filepath.ToSlash(rel)
-		stats := gitStats(path)
 		repos = append(repos, domain.Repo{
-			Name:             filepath.Base(path),
-			Path:             key,
-			AbsPath:          path,
-			LastInteracted:   interactions[key],
-			LocalBranches:    stats.branches,
-			UnpushedCommits:  stats.unpushed,
-			UncommittedFiles: stats.uncommitted,
+			Name:           filepath.Base(path),
+			Path:           key,
+			AbsPath:        path,
+			LastInteracted: interactions[key],
 		})
 		return filepath.SkipDir // don't descend into a repo
 	})
-	return repos, err
+	if err != nil {
+		return nil, err
+	}
+	addGitStats(repos)
+	return repos, nil
+}
+
+// addGitStats fills in each repo's git state, reading one repo per CPU at a
+// time since nearly all of a scan is spent waiting on git processes.
+func addGitStats(repos []domain.Repo) {
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, runtime.NumCPU())
+	for i := range repos {
+		sem <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			repo := &repos[i]
+			stats, err := gitStats(repo.AbsPath)
+			repo.LocalBranches = stats.branches
+			repo.UnpushedCommits = stats.unpushed
+			repo.UncommittedFiles = stats.uncommitted
+			repo.StatsFailed = err != nil
+		})
+	}
+	wg.Wait()
 }
 
 // Remove deletes a repo directory and prunes now-empty namespace parents up to
@@ -104,34 +126,41 @@ type repoStats struct {
 	uncommitted int
 }
 
-// gitStats inspects a repo's local state without touching the network. Failures
-// (not a git repo, git missing) yield a zero-value result rather than aborting
-// the whole listing.
-func gitStats(dir string) repoStats {
+// gitStats inspects a repo's local state without touching the network. It fails
+// if any part can't be read, since a missing count would pass for a clean repo.
+func gitStats(dir string) (repoStats, error) {
 	// One line per ref under refs/heads.
-	branches := gitOutput(dir, "for-each-ref", "--format=%(refname)", "refs/heads")
+	branches, err := gitOutput(dir, "for-each-ref", "--format=%(refname)", "refs/heads")
+	if err != nil {
+		return repoStats{}, err
+	}
 	// Commits reachable from any local branch but no remote-tracking ref. With
 	// no remotes configured, --remotes is empty, so every commit on a branch
 	// counts — correct, since nothing is backed up anywhere.
-	unpushed := gitOutput(dir, "rev-list", "--count", "--branches", "--not", "--remotes")
+	unpushed, err := gitOutput(dir, "rev-list", "--count", "--branches", "--not", "--remotes")
+	if err != nil {
+		return repoStats{}, err
+	}
+	unpushedCount, err := strconv.Atoi(strings.TrimSpace(unpushed))
+	if err != nil {
+		return repoStats{}, err
+	}
 	// One line per changed path: staged, unstaged, and untracked alike.
-	changes := gitOutput(dir, "status", "--porcelain")
-
-	unpushedCount, _ := strconv.Atoi(strings.TrimSpace(unpushed)) // 0 when git failed
+	changes, err := gitOutput(dir, "status", "--porcelain")
+	if err != nil {
+		return repoStats{}, err
+	}
 	return repoStats{
 		branches:    strings.Count(branches, "\n"),
 		unpushed:    unpushedCount,
 		uncommitted: strings.Count(changes, "\n"),
-	}
+	}, nil
 }
 
-// gitOutput returns what git prints for args in dir, or "" if it fails.
-func gitOutput(dir string, args ...string) string {
+// gitOutput returns what git prints for args in dir.
+func gitOutput(dir string, args ...string) (string, error) {
 	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
-	if err != nil {
-		return ""
-	}
-	return string(out)
+	return string(out), err
 }
 
 // FirstLine returns the first line of s with surrounding whitespace trimmed,

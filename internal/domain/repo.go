@@ -21,6 +21,9 @@ type Repo struct {
 	LocalBranches    int
 	UnpushedCommits  int
 	UncommittedFiles int
+	// StatsFailed is set when git couldn't report the counts above, which are
+	// then zero without meaning the repo is clean.
+	StatsFailed bool
 }
 
 // FilterValue is what the repo list's filter matches against.
@@ -42,6 +45,9 @@ func (r Repo) Namespace() string {
 // still holds work that a delete would lose. Empty for repos with no branches
 // (e.g. a bare or freshly-initialized repo).
 func (r Repo) GitStatsLabel() string {
+	if r.StatsFailed {
+		return "couldn't read git state"
+	}
 	if r.LocalBranches == 0 {
 		return ""
 	}
