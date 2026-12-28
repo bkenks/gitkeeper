@@ -39,7 +39,7 @@ macOS or Linux:
 curl -fsSL https://raw.githubusercontent.com/bkenks/gitkeeper/main/install.sh | bash
 ```
 
-It downloads the latest release for your OS and CPU, checks it against `SHA256SUMS`, and puts it
+It downloads the latest release for your OS and CPU, checks it against `checksums.txt`, and puts it
 in `~/.local/bin/gitkeeper`. Run it again to update.
 
 ### mise
@@ -65,13 +65,14 @@ Update it with `mise upgrade`.
 
 ### Prebuilt binary
 
-Every [release](https://github.com/bkenks/gitkeeper/releases) has binaries for macOS, Linux
-and Windows on amd64 and arm64, plus a `SHA256SUMS` file. This is the way to go on Windows.
+Every [release](https://github.com/bkenks/gitkeeper/releases) has archives for macOS and Linux on
+amd64 and arm64 and for Windows on amd64, plus a `checksums.txt` file. This is the way to go on
+Windows. On an Apple Silicon Mac, for example:
 
 ```bash
-sha256sum -c SHA256SUMS --ignore-missing
-chmod +x gitkeeper-*-darwin-arm64
-mv gitkeeper-*-darwin-arm64 ~/.local/bin/gitkeeper
+sha256sum -c checksums.txt --ignore-missing
+tar -xzf gitkeeper_darwin_arm64.tar.gz gitkeeper
+mv gitkeeper ~/.local/bin/
 ```
 
 ### go install

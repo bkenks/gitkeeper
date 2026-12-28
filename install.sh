@@ -2,7 +2,6 @@
 set -euo pipefail
 
 readonly REPO="bkenks/gitkeeper"
-readonly API_URL="https://api.github.com/repos/${REPO}"
 readonly RELEASES_URL="https://github.com/${REPO}/releases"
 readonly INSTALL_DIR="${HOME}/.local/bin"
 tmp_dir=""
@@ -33,18 +32,18 @@ detect_arch() {
 }
 
 get_latest_tag() {
-  local release_json tag
-  release_json="$(curl -fsSL "${API_URL}/releases/latest")" ||
+  local release_url
+  # GitHub redirects /releases/latest to /releases/tag/<tag>.
+  release_url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "${RELEASES_URL}/latest")" ||
     fail "couldn't reach GitHub to look up the latest release"
-  tag="$(printf '%s' "$release_json" | sed -n 's/.*"tag_name":"\([^"]*\)".*/\1/p')"
-  [ -n "$tag" ] || fail "couldn't read the latest release tag from GitHub"
-  echo "$tag"
+  [[ "$release_url" == */releases/tag/* ]] || fail "couldn't find a release at ${RELEASES_URL}"
+  echo "${release_url##*/}"
 }
 
 verify_checksum() {
   local dir="$1" artifact="$2" expected actual
-  expected="$(awk -v name="$artifact" '$2 == name || $2 == "*" name { print $1 }' "$dir/SHA256SUMS")"
-  [ -n "$expected" ] || fail "SHA256SUMS has no entry for $artifact"
+  expected="$(awk -v name="$artifact" '$2 == name || $2 == "*" name { print $1 }' "$dir/checksums.txt")"
+  [ -n "$expected" ] || fail "checksums.txt has no entry for $artifact"
   if command -v sha256sum >/dev/null 2>&1; then
     actual="$(sha256sum "$dir/$artifact" | awk '{ print $1 }')"
   else
@@ -56,13 +55,14 @@ verify_checksum() {
 main() {
   require_command curl
   require_command awk
+  require_command tar
   command -v sha256sum >/dev/null 2>&1 || require_command shasum
 
   local os arch tag artifact download_url
   os="$(detect_os)"
   arch="$(detect_arch)"
   tag="$(get_latest_tag)"
-  artifact="gitkeeper-${tag}-${os}-${arch}"
+  artifact="gitkeeper_${os}_${arch}.tar.gz"
   download_url="${RELEASES_URL}/download/${tag}"
 
   tmp_dir="$(mktemp -d)"
@@ -71,12 +71,14 @@ main() {
   echo "Downloading gitkeeper ${tag} for ${os}/${arch}..."
   curl -fsSL -o "$tmp_dir/$artifact" "$download_url/$artifact" ||
     fail "couldn't download $download_url/$artifact"
-  curl -fsSL -o "$tmp_dir/SHA256SUMS" "$download_url/SHA256SUMS" ||
-    fail "couldn't download $download_url/SHA256SUMS"
+  curl -fsSL -o "$tmp_dir/checksums.txt" "$download_url/checksums.txt" ||
+    fail "couldn't download $download_url/checksums.txt"
   verify_checksum "$tmp_dir" "$artifact"
+  tar -xzf "$tmp_dir/$artifact" -C "$tmp_dir" gitkeeper ||
+    fail "couldn't unpack $artifact"
 
   mkdir -p "$INSTALL_DIR"
-  install -m 0755 "$tmp_dir/$artifact" "$INSTALL_DIR/gitkeeper"
+  install -m 0755 "$tmp_dir/gitkeeper" "$INSTALL_DIR/gitkeeper"
   echo "Installed gitkeeper ${tag} to ${INSTALL_DIR}/gitkeeper"
 
   case ":${PATH}:" in
