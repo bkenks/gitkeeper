@@ -89,10 +89,8 @@ release binary, so `gitkeeper --version` prints `dev`.
 ```bash
 git clone https://github.com/bkenks/gitkeeper.git
 cd gitkeeper
-mise run install
+go install .
 ```
-
-The other build tasks are in [building gitkeeper](.project/docs/build.md).
 
 ## Getting started
 

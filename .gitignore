@@ -43,10 +43,6 @@ build/dist/
 .testing/
 testing/
 
-# Python bytecode and lint cache from the mise task scripts
-__pycache__/
-.ruff_cache/
-
 # macOS
 .DS_Store
 # Claude Code worktrees / local state

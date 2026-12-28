@@ -1,7 +1,11 @@
 ---
 pre-commit:
   jobs:
-    - name: "KSTORE | pack files"
-      run: "mise run kstore:pack --stage"
-    - name: "CHECK | vet, test and lint"
-      run: "mise run check"
+    - name: "CHECK | vet"
+      run: "go vet ./..."
+    - name: "CHECK | test"
+      run: "go test ./..."
+    - name: "CHECK | lint"
+      run: "golangci-lint run"
+    - name: "CHECK | install.sh"
+      run: "shellcheck install.sh && shfmt --indent 2 --diff install.sh"

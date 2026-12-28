@@ -1,12 +1,8 @@
-# Toolchain for gitkeeper. Tasks are uv/Python scripts in `.mise/tasks/`;
-# run `mise tasks` to list them, `mise run <task> --help` for a script's options.
+# Toolchain for gitkeeper. .config/lefthook.yml has the checks to run with it.
 
 [tools]
 go            = "1.26.8"
 lefthook      = "2.1.14"
-uv            = "0.12.17"
 golangci-lint = "2.13.2"
-ruff          = "0.16.8"
-ty            = "0.0.83"
 shellcheck    = "0.11.0"
 shfmt         = "3.14.1"
