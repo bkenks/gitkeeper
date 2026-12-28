@@ -91,15 +91,3 @@ func TestLoadNormalizesReposDir(t *testing.T) {
 		t.Errorf("ReposDir = %q, want %q", got, want)
 	}
 }
-
-func TestConfigCloneSharesNoState(t *testing.T) {
-	original := Default()
-	original.Keybinds = []Keybind{{Name: "log", Keys: "ctrl+g", Command: "true"}}
-
-	clone := original.Clone()
-	clone.Keybinds[0].Name = "changed"
-
-	if original.Keybinds[0].Name != "log" {
-		t.Error("clone shares Keybinds")
-	}
-}

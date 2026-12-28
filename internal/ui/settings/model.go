@@ -40,7 +40,7 @@ func (m *Model) newFields() []huh.Field {
 		toggle("Confirm before deleting", &d.Behavior.ConfirmDelete),
 		toggle("Show full path on rows", &d.UI.ShowFullPath),
 		toggle("Show git stats on rows", &d.UI.ShowStats),
-		huh.NewSelect[string]().Title("Sort repos by").Inline(true).
+		huh.NewSelect[domain.SortMode]().Title("Sort repos by").Inline(true).
 			Options(sortOptions()...).
 			Value(&d.UI.SortMode),
 	}
@@ -78,10 +78,10 @@ func colorInput(title, use string, fallback colorful.Color, value *string) *huh.
 		Value(value).Validate(validateColor)
 }
 
-func sortOptions() []huh.Option[string] {
-	options := make([]huh.Option[string], 0, len(domain.SortModes))
+func sortOptions() []huh.Option[domain.SortMode] {
+	options := make([]huh.Option[domain.SortMode], 0, len(domain.SortModes))
 	for _, mode := range domain.SortModes {
-		options = append(options, huh.NewOption(mode.Label(), string(mode)))
+		options = append(options, huh.NewOption(mode.Label(), mode))
 	}
 	return options
 }

@@ -15,7 +15,7 @@ func TestHelpShowsArrowsConfirmAndBack(t *testing.T) {
 	t.Cleanup(func() { constants.WindowSize = previous })
 	constants.WindowSize = tea.WindowSizeMsg{Width: 120, Height: 30}
 
-	help := ansi.Strip(New(domain.Repo{}).View().Content)
+	help := ansi.Strip(New(domain.Repo{}, nil).View().Content)
 
 	for _, want := range []string{"←/→ select", "enter confirm", "esc back"} {
 		if !strings.Contains(help, want) {
@@ -25,7 +25,7 @@ func TestHelpShowsArrowsConfirmAndBack(t *testing.T) {
 }
 
 func TestArrowsMoveBetweenYesAndNo(t *testing.T) {
-	m := New(domain.Repo{})
+	m := New(domain.Repo{}, nil)
 
 	m.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
 	if m.cursor != choiceYes {

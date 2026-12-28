@@ -17,11 +17,7 @@ import (
 func (m *ModelManager) applySettings(edited config.Config) tea.Cmd {
 	prev := m.cfg.UI
 	saveFailed := m.saveConfig("settings", func(c *config.Config) {
-		c.Behavior = edited.Behavior
-		c.UI.Colors = edited.UI.Colors
-		c.UI.ShowFullPath = edited.UI.ShowFullPath
-		c.UI.ShowStats = edited.UI.ShowStats
-		c.UI.SortMode = edited.UI.SortMode
+		c.Behavior, c.UI = edited.Behavior, edited.UI
 	})
 
 	cmds := []tea.Cmd{commands.SetState(domain.StateMain), m.showSettings(prev)}
@@ -35,14 +31,7 @@ func (m *ModelManager) applySettings(edited config.Config) tea.Cmd {
 // app when the colors changed from prev.
 func (m *ModelManager) showSettings(prev config.UI) tea.Cmd {
 	ui := m.cfg.UI
-	domain.ShowFullPath = ui.ShowFullPath
-	domain.ShowStats = ui.ShowStats
-
-	var cmds []tea.Cmd
-	if ui.SortMode != prev.SortMode {
-		domain.Sort = domain.ParseSortMode(ui.SortMode)
-		cmds = append(cmds, m.main.Resort())
-	}
+	cmds := []tea.Cmd{m.main.SetView(ui)}
 	if ui.Colors != prev.Colors {
 		if err := ApplyColors(ui.Colors, styles.IsDark); err != nil {
 			cmds = append(cmds, m.toastCmd(events.ToastError, err.Error()))

@@ -6,16 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/bkenks/gitkeeper/internal/atomicfile"
+	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/keybind"
 )
-
-// DefaultSortMode is the repo list ordering used when none is stored. It
-// mirrors domain.SortRecent, which config can't import without a cycle.
-const DefaultSortMode = "recent"
 
 type Tools struct {
 	Shell string `json:"shell"`
@@ -47,7 +43,7 @@ type UI struct {
 	// ("recent", "name-asc", "name-desc", "namespace"). The list's `S` key
 	// cycles it; this is the value restored on launch. An unknown value is
 	// resolved to the default when the app reads it.
-	SortMode string `json:"sortMode"`
+	SortMode domain.SortMode `json:"sortMode"`
 }
 
 type Behavior struct {
@@ -91,7 +87,7 @@ func Default() Config {
 		UI: UI{
 			ShowFullPath: false,
 			ShowStats:    true,
-			SortMode:     DefaultSortMode,
+			SortMode:     domain.SortRecent,
 		},
 		Behavior: Behavior{
 			ConfirmDelete: true,
@@ -298,12 +294,4 @@ func Save(cfg Config) error {
 		return err
 	}
 	return atomicfile.Write(Path(), data)
-}
-
-// Clone returns a copy of the config that shares no maps or slices with c, so
-// it can be read from another goroutine while c is changed.
-func (c Config) Clone() Config {
-	c.Keybinds = slices.Clone(c.Keybinds)
-	c.Warnings = slices.Clone(c.Warnings)
-	return c
 }

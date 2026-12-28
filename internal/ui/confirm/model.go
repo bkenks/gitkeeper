@@ -18,15 +18,17 @@ const (
 )
 
 type Model struct {
-	repo   domain.Repo
-	cursor choice
+	repo      domain.Repo
+	onConfirm tea.Cmd
+	cursor    choice
 }
 
-// New asks whether to delete repo.
-func New(repo domain.Repo) *Model {
+// New asks whether to delete repo, running onConfirm if so.
+func New(repo domain.Repo, onConfirm tea.Cmd) *Model {
 	return &Model{
-		repo:   repo,
-		cursor: choiceNo, // default to "No" for safety
+		repo:      repo,
+		onConfirm: onConfirm,
+		cursor:    choiceNo, // default to "No" for safety
 	}
 }
 
@@ -46,12 +48,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = choiceNo
 		case key.Matches(msg, constants.ConfirmKeyMap.Activate):
 			if m.cursor == choiceYes {
-				cmds = append(cmds, commands.DeleteRepoCmd(m.repo.Path, m.repo.AbsPath))
+				cmds = append(cmds, m.onConfirm)
 			}
 			cmds = append(cmds, commands.SetState(domain.StateMain))
 		case key.Matches(msg, constants.ConfirmKeyMap.Proceed):
 			cmds = append(cmds,
-				commands.DeleteRepoCmd(m.repo.Path, m.repo.AbsPath),
+				m.onConfirm,
 				commands.SetState(domain.StateMain),
 			)
 		case key.Matches(msg, constants.GlobalKeyMap.Quit):

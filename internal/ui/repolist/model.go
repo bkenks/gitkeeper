@@ -2,6 +2,7 @@ package repolist
 
 import (
 	"fmt"
+	"io"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/list"
@@ -14,12 +15,20 @@ import (
 	"github.com/bkenks/gitkeeper/internal/constants"
 	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/events"
+	"github.com/bkenks/gitkeeper/internal/repomgr"
 	"github.com/bkenks/gitkeeper/internal/styles"
 )
 
 type Model struct {
-	List     list.Model
-	keybinds []config.Keybind
+	List list.Model
+	cfg  config.Config
+
+	// repos are the list's items; sort, showStats and showFullPath are how it
+	// orders and labels them this session.
+	repos        []domain.Repo
+	sort         domain.SortMode
+	showStats    bool
+	showFullPath bool
 
 	// pull-all progress: streamed one PullResult at a time off pullCh while a
 	// progress bar + spinner render below the list.
@@ -33,22 +42,49 @@ type Model struct {
 	spinner   spinner.Model
 }
 
-// newDelegate builds the list row renderer: two lines, the name and then the
-// namespace with any git stats.
-func newDelegate() list.DefaultDelegate {
-	d := styles.NewDelegate()
-	d.SetHeight(2)
-	return d
+// rowDelegate draws a repo as its name over its description.
+type rowDelegate struct {
+	list.DefaultDelegate
+	showStats, showFullPath bool
 }
 
-func New() *Model {
+type row struct{ title, description string }
+
+func (r row) Title() string       { return r.title }
+func (r row) Description() string { return r.description }
+func (r row) FilterValue() string { return r.title }
+
+func (d rowDelegate) Render(w io.Writer, m list.Model, index int, item list.Item) {
+	repo := ConvertToRepoType(item)
+	d.DefaultDelegate.Render(w, m, index, row{repo.Name, d.describe(repo)})
+}
+
+// describe is a row's second line: where the repo is, then any git stats.
+func (d rowDelegate) describe(repo domain.Repo) string {
+	line := repo.Namespace()
+	if d.showFullPath {
+		line = repo.AbsPath
+	}
+	if stats := repo.GitStatsLabel(); d.showStats && stats != "" {
+		if line != "" {
+			line += "  ·  "
+		}
+		line += stats
+	}
+	return line
+}
+
+func (m *Model) updateDelegate() {
+	m.List.SetDelegate(rowDelegate{styles.NewDelegate(), m.showStats, m.showFullPath})
+}
+
+func New(cfg config.Config) *Model {
 	w, h := styles.ContentSize(0)
 	newList := styles.NewList(
 		[]list.Item{},
-		newDelegate(),
+		styles.NewDelegate(),
 		w, h,
 	)
-	newList.Title = listTitle()
 	newList.KeyMap.Quit = constants.ListQuit
 	newList.AdditionalShortHelpKeys = constants.RepoListKeyMap.ShortHelp
 	newList.AdditionalFullHelpKeys = constants.RepoListKeyMap.FullHelp
@@ -61,27 +97,35 @@ func New() *Model {
 		progress: styles.NewProgress(),
 		spinner:  sp,
 	}
+	m.SetConfig(cfg)
+	m.SetView(cfg.UI)
 	m.applySize()
 	return m
 }
 
 func (m *Model) Init() tea.Cmd { return nil }
 
-// listTitle names the list and the ordering it's currently in, so the active
-// sort is visible without opening the help.
-func listTitle() string {
-	return "Repositories · " + domain.Sort.Label()
+// SetConfig replaces the config the list's keybinds and commands use. The view
+// settings in it only apply through SetView, since the list changes its own.
+func (m *Model) SetConfig(cfg config.Config) { m.cfg = cfg }
+
+// SetView labels and orders the rows by ui. The returned command must be run so
+// an active filter recomputes.
+func (m *Model) SetView(ui config.UI) tea.Cmd {
+	m.showStats, m.showFullPath = ui.ShowStats, ui.ShowFullPath
+	m.updateDelegate()
+	if mode := domain.ParseSortMode(ui.SortMode); mode != m.sort {
+		return m.setSort(mode)
+	}
+	return nil
 }
 
-// Resort reorders the items already in the list by the current sort mode and
-// refreshes the title. Used when the mode changes, so switching order doesn't
-// need a rescan of the base dir. The returned command must be run so an active
-// filter recomputes against the new order.
-func (m *Model) Resort() tea.Cmd {
-	items := m.List.Items()
-	domain.SortRepos(items, domain.Sort)
-	cmd := m.List.SetItems(items)
-	m.List.Title = listTitle()
+// setSort reorders the list and names the order in its title, so the active
+// sort is visible without opening the help.
+func (m *Model) setSort(mode domain.SortMode) tea.Cmd {
+	m.sort = mode
+	m.List.Title = "Repositories · " + mode.Label()
+	cmd := m.SetRepos(m.repos)
 	m.List.Select(0)
 	return cmd
 }
@@ -163,7 +207,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
 		cmds = append(cmds, commands.SetState(domain.StateSettings))
 
 	case key.Matches(msg, constants.RepoListKeyMap.Refresh):
-		cmds = append(cmds, commands.RefreshReposCmd())
+		cmds = append(cmds, commands.RefreshReposCmd(m.cfg))
 
 	case key.Matches(msg, constants.RepoListKeyMap.CopyPath):
 		cmds = append(cmds, commands.CopyPathCmd(AbsRepoPath(m.List.SelectedItem())))
@@ -176,7 +220,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
 		if repo.AbsPath == "" {
 			break
 		}
-		cmds = append(cmds, recordInteraction(repo.Path), commands.OpenShellCmd(repo.AbsPath))
+		cmds = append(cmds, recordInteraction(repo.Path), commands.OpenShellCmd(m.cfg.Tools.Shell, repo.AbsPath))
 
 	case key.Matches(msg, constants.RepoListKeyMap.PullAll):
 		if m.pulling {
@@ -186,7 +230,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
 		m.pullDone, m.pullTotal, m.pulled = 0, 0, 0
 		m.skipped = nil
 		m.applySize()
-		cmds = append(cmds, commands.PullAllReposCmd(), m.spinner.Tick)
+		cmds = append(cmds, commands.PullAllReposCmd(m.cfg), m.spinner.Tick)
 
 	case key.Matches(msg, constants.RepoListKeyMap.RepoConfig):
 		repo := ConvertToRepoType(m.List.SelectedItem())
@@ -196,11 +240,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
 		cmds = append(cmds, commands.OpenRepoSettingsCmd(repo.Path))
 
 	case key.Matches(msg, constants.RepoListKeyMap.ToggleStats):
-		domain.ShowStats = !domain.ShowStats
+		m.showStats = !m.showStats
+		m.updateDelegate()
 
 	case key.Matches(msg, constants.RepoListKeyMap.CycleSort):
-		domain.Sort = domain.Sort.Next()
-		cmds = append(cmds, m.Resort(), commands.SortModeChangedCmd(domain.Sort))
+		cmds = append(cmds, m.setSort(m.sort.Next()), commands.SortModeChangedCmd(m.sort))
 
 	default:
 		return m.runKeybind(msg)
@@ -211,7 +255,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
 // recordInteraction marks the repo as just used, for the recency sort. It
 // returns an error toast if that can't be saved, or nil.
 func recordInteraction(key string) tea.Cmd {
-	if err := domain.SaveInteraction(key); err != nil {
+	if err := repomgr.SaveInteraction(key); err != nil {
 		msg := events.Toast{
 			Level: events.ToastError,
 			Msg:   fmt.Sprintf("couldn't record recent use: %v", err),
@@ -223,7 +267,7 @@ func recordInteraction(key string) tea.Cmd {
 
 // runKeybind runs the custom keybind bound to msg in the selected repo.
 func (m *Model) runKeybind(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
-	for _, bind := range m.keybinds {
+	for _, bind := range m.cfg.Keybinds {
 		if bind.Keys != msg.Keystroke() && bind.Keys != msg.String() {
 			continue
 		}
@@ -231,15 +275,11 @@ func (m *Model) runKeybind(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
 		if repo.AbsPath == "" {
 			return true, nil
 		}
-		return true, []tea.Cmd{recordInteraction(repo.Path), func() tea.Msg {
-			return events.RunKeybind{Keybind: bind, Dir: repo.AbsPath}
-		}}
+		return true, []tea.Cmd{recordInteraction(repo.Path),
+			commands.RunKeybindCmd(m.cfg.Tools.Shell, bind, repo.AbsPath)}
 	}
 	return false, nil
 }
-
-// SetKeybinds replaces the custom keybinds the list answers to.
-func (m *Model) SetKeybinds(keybinds []config.Keybind) { m.keybinds = keybinds }
 
 // ReservedKeys lists every key the repo list already answers to, so a custom
 // keybind can't shadow one. Keys the list only reads while filtering are left
@@ -292,16 +332,22 @@ func (m *Model) applySize() {
 // as new colors saved from settings.
 func (m *Model) Restyle() {
 	styles.StyleList(&m.List)
-	m.List.SetDelegate(newDelegate())
+	m.updateDelegate()
 	m.spinner.Style = lipgloss.NewStyle().Foreground(styles.MainText)
 	m.progress = styles.NewProgress()
 	m.applySize()
 }
 
-// UpdateRepoList replaces the list's items. It returns the command from
-// list.SetItems, which must be run so the filtered view is recomputed when a
-// filter is applied — dropping it leaves the filter phrase set but the results
-// empty ("0 results found") after a refresh (e.g. returning from a keybind command).
-func (m *Model) UpdateRepoList(repoList []list.Item) tea.Cmd {
-	return m.List.SetItems(repoList)
+// SetRepos replaces the list's repos, in the current sort order. It returns the
+// command from list.SetItems, which must be run so the filtered view is
+// recomputed when a filter is applied — dropping it leaves the filter phrase set
+// but the results empty ("0 results found") after a refresh.
+func (m *Model) SetRepos(repos []domain.Repo) tea.Cmd {
+	domain.SortRepos(repos, m.sort)
+	m.repos = repos
+	items := make([]list.Item, len(repos))
+	for i, repo := range repos {
+		items[i] = repo
+	}
+	return m.List.SetItems(items)
 }

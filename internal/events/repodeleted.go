@@ -7,10 +7,7 @@ type DeleteRequested struct{ Repo domain.Repo }
 
 func (DeleteRequested) isEvent() {}
 
-// RepoDeleted reports the result of deleting the repo stored under Key.
-type RepoDeleted struct {
-	Key string
-	Err error
-}
+// RepoDeleted reports the result of deleting a repo.
+type RepoDeleted struct{ Err error }
 
 func (RepoDeleted) isEvent() {}

@@ -11,9 +11,8 @@ import (
 // CloneReposExecCmd runs `git clone <url> <repos>/<namespace>/<repo>` for each
 // repo via tea.ExecProcess, so git can prompt for credentials with the
 // terminal attached. The clone's origin is left exactly as git set it.
-func CloneReposExecCmd(clones []repomgr.Clone) tea.Cmd {
+func CloneReposExecCmd(baseDir string, clones []repomgr.Clone) tea.Cmd {
 	var cmds []tea.Cmd
-	baseDir := cfg().RepoRoot()
 
 	for _, clone := range clones {
 		dest := repomgr.RepoDir(baseDir, clone.Key)

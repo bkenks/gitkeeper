@@ -43,5 +43,5 @@ func (m *ModelManager) applyReposDir(input string) tea.Cmd {
 	if saveFailed := m.saveConfig("repo directory", func(c *config.Config) { c.ReposDir = dir }); saveFailed != nil {
 		notice = saveFailed
 	}
-	return tea.Batch(commands.RefreshReposCmd(), commands.SetState(domain.StateMain), notice)
+	return tea.Batch(commands.RefreshReposCmd(m.cfg), commands.SetState(domain.StateMain), notice)
 }

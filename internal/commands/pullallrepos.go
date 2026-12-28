@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/bkenks/gitkeeper/internal/config"
 	"github.com/bkenks/gitkeeper/internal/events"
 	"github.com/bkenks/gitkeeper/internal/repomgr"
 )
@@ -22,10 +23,9 @@ const pullTimeout = 2 * time.Minute
 // PullAllStarted carrying the total and that channel; the UI drains it via
 // WaitForPullCmd to drive a live progress bar. --ff-only guarantees we never
 // leave a repo half-merged, so repos that can't fast-forward are just skipped.
-func PullAllReposCmd() tea.Cmd {
-	snapshot := cfg().Clone()
+func PullAllReposCmd(cfg config.Config) tea.Cmd {
 	return func() tea.Msg {
-		found, err := repomgr.List(snapshot)
+		found, err := repomgr.List(cfg)
 		if err != nil {
 			ch := make(chan events.PullResult, 1)
 			ch <- events.PullResult{Reason: "scan failed: " + err.Error()}

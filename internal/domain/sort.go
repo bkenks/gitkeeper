@@ -3,8 +3,6 @@ package domain
 import (
 	"sort"
 	"strings"
-
-	"charm.land/bubbles/v2/list"
 )
 
 // SortMode is the ordering applied to the repo list.
@@ -23,10 +21,6 @@ const (
 
 // SortModes is every mode, in the order the repo list cycles through them.
 var SortModes = []SortMode{SortRecent, SortNameAsc, SortNameDesc, SortNamespace}
-
-// Sort is the mode the repo list is currently ordered by. It's package-level
-// mutable to match the app's other view-state globals (ShowStats, ShowFullPath).
-var Sort = SortRecent
 
 var sortLabels = map[SortMode]string{
 	SortRecent:    "recent",
@@ -56,26 +50,18 @@ func (s SortMode) Next() SortMode {
 
 // ParseSortMode maps a persisted value onto a known mode, falling back to the
 // default for anything unrecognized.
-func ParseSortMode(s string) SortMode {
+func ParseSortMode(s SortMode) SortMode {
 	for _, m := range SortModes {
-		if string(m) == s {
+		if m == s {
 			return m
 		}
 	}
 	return SortRecent
 }
 
-// SortRepos orders repo items in place by the given mode. Items that aren't
-// repos are left where they are.
-func SortRepos(items []list.Item, mode SortMode) {
-	sort.SliceStable(items, func(i, j int) bool {
-		a, aok := items[i].(Repo)
-		b, bok := items[j].(Repo)
-		if !aok || !bok {
-			return false
-		}
-		return lessRepo(a, b, mode)
-	})
+// SortRepos orders repos in place by the given mode.
+func SortRepos(repos []Repo, mode SortMode) {
+	sort.SliceStable(repos, func(i, j int) bool { return lessRepo(repos[i], repos[j], mode) })
 }
 
 // lessRepo reports whether a sorts before b under mode.

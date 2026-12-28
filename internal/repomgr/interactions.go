@@ -1,4 +1,4 @@
-package domain
+package repomgr
 
 import (
 	"encoding/json"

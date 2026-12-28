@@ -62,29 +62,19 @@ type ModelManager struct {
 }
 
 func New(cfg config.Config, version string) *ModelManager {
-	commands.SetDeps(cfg)
-
-	// Restore the persisted view settings before building the repo list.
-	domain.ShowStats = cfg.UI.ShowStats
-	domain.ShowFullPath = cfg.UI.ShowFullPath
-	domain.Sort = domain.ParseSortMode(cfg.UI.SortMode)
-
-	m := &ModelManager{
+	return &ModelManager{
 		cfg:           cfg,
-		main:          *repolist.New(),
+		main:          *repolist.New(cfg),
 		state:         domain.StateSplash,
 		active:        splash.New(version),
 		cloneProgress: styles.NewProgress(),
 	}
-
-	m.main.SetKeybinds(cfg.Keybinds)
-	return m
 }
 
 func (m *ModelManager) Init() tea.Cmd {
 	cmds := []tea.Cmd{m.active.Init()}
 	if m.cfg.ValidateRepoRoot() == nil {
-		cmds = append(cmds, commands.RefreshReposCmd())
+		cmds = append(cmds, commands.RefreshReposCmd(m.cfg))
 	}
 	warnings := append(slices.Clone(m.cfg.Warnings), m.keybindClashes()...)
 	if len(warnings) > 0 {
@@ -117,11 +107,11 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 		case events.DeleteRequested:
+			cmd := commands.DeleteRepoCmd(m.cfg.RepoRoot(), msg.Repo.AbsPath)
 			if m.cfg.Behavior.ConfirmDelete {
-				cmds = append(cmds, m.show(domain.StateConfirmDelete, confirm.New(msg.Repo)))
-			} else {
-				cmds = append(cmds, commands.DeleteRepoCmd(msg.Repo.Path, msg.Repo.AbsPath))
+				cmd = m.show(domain.StateConfirmDelete, confirm.New(msg.Repo, cmd))
 			}
+			cmds = append(cmds, cmd)
 
 		case events.StartRepoClone:
 			// Parse each pasted URL and clone it as given.
@@ -151,7 +141,7 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cloneDone = 0
 			m.cloneFail = 0
 			if len(clones) > 0 {
-				cmds = append(cmds, commands.CloneReposExecCmd(clones))
+				cmds = append(cmds, commands.CloneReposExecCmd(m.cfg.RepoRoot(), clones))
 			}
 
 		case events.CloneRepoExec:
@@ -164,16 +154,13 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.cloneDone == m.cloneTotal {
 				summary := fmt.Sprintf("cloned %d/%d", m.cloneTotal-m.cloneFail, m.cloneTotal)
 				cmds = append(cmds,
-					commands.RefreshReposCmd(),
+					commands.RefreshReposCmd(m.cfg),
 					m.toastCmd(events.ToastInfo, summary),
 				)
 			}
 
 		case events.KeybindsChanged:
 			cmds = append(cmds, m.saveKeybinds(msg.Keybinds))
-
-		case events.RunKeybind:
-			cmds = append(cmds, commands.RunKeybindCmd(msg.Keybind, msg.Dir))
 
 		case events.OpenRepoSettings:
 			cmds = append(cmds, m.show(domain.StateRepoSettings, reposettings.New(msg.Key)))
@@ -184,19 +171,19 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				cmds = append(cmds, m.toastCmd(events.ToastInfo, "repo deleted"))
 			}
-			cmds = append(cmds, commands.RefreshReposCmd())
+			cmds = append(cmds, commands.RefreshReposCmd(m.cfg))
 
 		case events.PullAllReposComplete:
 			cmds = append(cmds,
-				commands.RefreshReposCmd(),
+				commands.RefreshReposCmd(m.cfg),
 				m.toastCmd(events.ToastInfo, msg.Summary()),
 			)
 
 		case events.ReposRefreshed:
-			cmds = append(cmds, m.main.UpdateRepoList(msg.RepoList))
+			cmds = append(cmds, m.main.SetRepos(msg.Repos))
 
 		case events.SortModeChanged:
-			setMode := func(c *config.Config) { c.UI.SortMode = string(msg.Mode) }
+			setMode := func(c *config.Config) { c.UI.SortMode = msg.Mode }
 			if cmd := m.saveConfig("sort order", setMode); cmd != nil {
 				cmds = append(cmds, cmd)
 			} else {
@@ -207,7 +194,7 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.Err != nil {
 				cmds = append(cmds, m.toastCmd(events.ToastError, fmt.Sprintf("command failed: %v", msg.Err)))
 			}
-			cmds = append(cmds, commands.RefreshReposCmd())
+			cmds = append(cmds, commands.RefreshReposCmd(m.cfg))
 
 		case events.Toast:
 			m.toast = msg.Msg
@@ -302,7 +289,6 @@ func (m *ModelManager) View() tea.View {
 }
 
 func (m *ModelManager) saveKeybinds(keybinds []config.Keybind) tea.Cmd {
-	m.main.SetKeybinds(keybinds)
 	setKeybinds := func(c *config.Config) { c.Keybinds = keybinds }
 	if cmd := m.saveConfig("keybinds", setKeybinds); cmd != nil {
 		return cmd
@@ -319,11 +305,11 @@ func (m *ModelManager) saveConfig(what string, change func(*config.Config)) tea.
 	saved, err := config.Update(change)
 	if err != nil {
 		change(&m.cfg)
-		commands.SetDeps(m.cfg)
+		m.main.SetConfig(m.cfg)
 		return m.toastCmd(events.ToastError, fmt.Sprintf("couldn't save %s: %v", what, err))
 	}
 	m.cfg = saved
-	commands.SetDeps(m.cfg)
+	m.main.SetConfig(m.cfg)
 	return nil
 }
 

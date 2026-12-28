@@ -1,7 +1,7 @@
 package events
 
-import "charm.land/bubbles/v2/list"
+import "github.com/bkenks/gitkeeper/internal/domain"
 
-type ReposRefreshed struct{ RepoList []list.Item }
+type ReposRefreshed struct{ Repos []domain.Repo }
 
 func (ReposRefreshed) isEvent() {}

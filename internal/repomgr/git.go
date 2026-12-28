@@ -31,7 +31,7 @@ func List(cfg config.Config) ([]domain.Repo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolving %s: %w", base, err)
 	}
-	interactions := domain.LoadInteractions()
+	interactions := LoadInteractions()
 
 	var repos []domain.Repo
 	err = filepath.WalkDir(root, func(walked string, d os.DirEntry, err error) error {

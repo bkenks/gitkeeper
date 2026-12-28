@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/bkenks/gitkeeper/internal/config"
 	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/events"
 )
@@ -29,7 +30,7 @@ func isQuit(cmd tea.Cmd) bool {
 func TestNumberKeysOpenSettingsScreens(t *testing.T) {
 	cases := map[rune]domain.SessionState{'1': domain.StateSettings, '2': domain.StateKeybinds}
 	for r, want := range cases {
-		m := New()
+		m := New(config.Default())
 		_, cmd := m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		if cmd == nil {
 			t.Fatalf("%q did nothing; want it to open state %v", r, want)
@@ -44,14 +45,14 @@ func TestNumberKeysOpenSettingsScreens(t *testing.T) {
 }
 
 func TestEscNeverQuits(t *testing.T) {
-	m := New()
+	m := New(config.Default())
 	if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape}); isQuit(cmd) {
 		t.Error("esc quit the app; want esc to only go back")
 	}
 }
 
 func TestQQuits(t *testing.T) {
-	m := New()
+	m := New(config.Default())
 	if _, cmd := m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"}); !isQuit(cmd) {
 		t.Error("q did not quit the app")
 	}

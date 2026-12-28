@@ -18,7 +18,7 @@ func TestSavedColorsRestyleTheRepoList(t *testing.T) {
 	t.Cleanup(func() { styles.Apply(styles.DefaultPalette, true) })
 	m := New(config.Default(), "test")
 
-	edited := m.cfg.Clone()
+	edited := m.cfg
 	edited.UI.Colors.Dark.Main = "#123456"
 	edited.UI.Colors.Light.Main = "#654321"
 	_, cmd := m.Update(events.SettingsChanged{Config: edited})
