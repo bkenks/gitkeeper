@@ -1,7 +1,8 @@
 package domain
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 )
 
@@ -30,66 +31,46 @@ var sortLabels = map[SortMode]string{
 }
 
 // Label is the short name shown in the list title and settings screen.
-func (s SortMode) Label() string {
-	if l, ok := sortLabels[s]; ok {
-		return l
-	}
-	return sortLabels[SortRecent]
-}
+func (s SortMode) Label() string { return sortLabels[ParseSortMode(s)] }
 
 // Next returns the mode after s in the cycle, wrapping at the end. An
-// unrecognized mode cycles to the first one.
+// unrecognized mode, whose index is -1, cycles to the first one.
 func (s SortMode) Next() SortMode {
-	for i, m := range SortModes {
-		if m == s {
-			return SortModes[(i+1)%len(SortModes)]
-		}
-	}
-	return SortModes[0]
+	return SortModes[(slices.Index(SortModes, s)+1)%len(SortModes)]
 }
 
 // ParseSortMode maps a persisted value onto a known mode, falling back to the
 // default for anything unrecognized.
 func ParseSortMode(s SortMode) SortMode {
-	for _, m := range SortModes {
-		if m == s {
-			return m
-		}
+	if slices.Contains(SortModes, s) {
+		return s
 	}
 	return SortRecent
 }
 
 // SortRepos orders repos in place by the given mode.
 func SortRepos(repos []Repo, mode SortMode) {
-	sort.SliceStable(repos, func(i, j int) bool { return lessRepo(repos[i], repos[j], mode) })
+	slices.SortStableFunc(repos, func(a, b Repo) int {
+		switch mode {
+		case SortNameAsc:
+			return compareNames(a, b)
+		case SortNameDesc:
+			return compareNames(b, a)
+		case SortNamespace:
+			return cmp.Or(compareFold(a.Namespace(), b.Namespace()), compareNames(a, b))
+		default:
+			// Recency: newest first, with never-opened repos falling to the end.
+			return cmp.Or(b.LastInteracted.Compare(a.LastInteracted), compareNames(a, b))
+		}
+	})
 }
 
-// lessRepo reports whether a sorts before b under mode.
-func lessRepo(a, b Repo, mode SortMode) bool {
-	switch mode {
-	case SortNameAsc:
-		return lessName(a, b)
-	case SortNameDesc:
-		return lessName(b, a)
-	case SortNamespace:
-		if ns := strings.Compare(strings.ToLower(a.Namespace()), strings.ToLower(b.Namespace())); ns != 0 {
-			return ns < 0
-		}
-		return lessName(a, b)
-	default:
-		// Recency: newest first, with never-opened repos falling to the end.
-		if a.LastInteracted.Equal(b.LastInteracted) {
-			return lessName(a, b)
-		}
-		return a.LastInteracted.After(b.LastInteracted)
-	}
-}
-
-// lessName compares repo names case-insensitively, falling back to the full
+// compareNames compares repo names case-insensitively, falling back to the full
 // path so two repos of the same name keep a stable order.
-func lessName(a, b Repo) bool {
-	if c := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
-		return c < 0
-	}
-	return a.Path < b.Path
+func compareNames(a, b Repo) int {
+	return cmp.Or(compareFold(a.Name, b.Name), strings.Compare(a.Path, b.Path))
+}
+
+func compareFold(a, b string) int {
+	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
 }

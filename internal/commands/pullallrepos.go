@@ -33,31 +33,22 @@ func PullAllReposCmd(cfg config.Config) tea.Cmd {
 			return events.PullAllStarted{Total: 1, Results: ch}
 		}
 
-		paths := make([]string, 0, len(found))
-		for _, r := range found {
-			if r.AbsPath != "" {
-				paths = append(paths, r.AbsPath)
-			}
-		}
-
-		ch := make(chan events.PullResult, len(paths))
+		ch := make(chan events.PullResult, len(found))
 		go func() {
 			var wg sync.WaitGroup
 			sem := make(chan struct{}, 8) // cap concurrent network ops
-			for _, p := range paths {
-				wg.Add(1)
+			for _, repo := range found {
 				sem <- struct{}{}
-				go func(path string) {
-					defer wg.Done()
+				wg.Go(func() {
 					defer func() { <-sem }()
-					ch <- pullRepo(path)
-				}(p)
+					ch <- pullRepo(repo.AbsPath)
+				})
 			}
 			wg.Wait()
 			close(ch)
 		}()
 
-		return events.PullAllStarted{Total: len(paths), Results: ch}
+		return events.PullAllStarted{Total: len(found), Results: ch}
 	}
 }
 

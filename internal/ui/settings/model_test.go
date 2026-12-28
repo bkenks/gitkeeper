@@ -48,9 +48,7 @@ func fillColors(m *Model, dark, light [3]string) []tea.Msg {
 	}
 	var emitted []tea.Msg
 	for _, color := range append(dark[:], light[:]...) {
-		for _, r := range color {
-			press(m, tea.KeyPressMsg{Code: r, Text: string(r)})
-		}
+		formtest.Type(m, color)
 		emitted = press(m, enterKey)
 	}
 	return emitted

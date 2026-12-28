@@ -8,28 +8,23 @@ import (
 	"testing"
 )
 
-func TestParseRepoURL(t *testing.T) {
-	cases := []struct {
-		in                  string
-		host, ns, name, key string
-	}{
-		{"https://github.com/bkenks/gitkeeper.git", "github.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
-		{"https://github.com/bkenks/gitkeeper", "github.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
-		{"git@github.com:bkenks/gitkeeper.git", "github.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
-		{"ssh://git@fj.homektb.com/bkenks/gitkeeper.git", "fj.homektb.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
-		{"ssh://git@fj.homektb.com:2222/bkenks/gitkeeper.git", "fj.homektb.com", "bkenks", "gitkeeper", "bkenks/gitkeeper"},
-		{"https://gitlab.com/group/subgroup/proj.git", "gitlab.com", "group/subgroup", "proj", "group/subgroup/proj"},
-	}
-	for _, c := range cases {
-		u, err := ParseRepoURL(c.in)
+func TestNewCloneKeysByNamespaceAndName(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://github.com/bkenks/gitkeeper.git":            "bkenks/gitkeeper",
+		"https://github.com/bkenks/gitkeeper":                "bkenks/gitkeeper",
+		"https://github.com/bkenks/gitkeeper/":               "bkenks/gitkeeper",
+		"git@github.com:bkenks/gitkeeper.git":                "bkenks/gitkeeper",
+		"ssh://git@fj.homektb.com/bkenks/gitkeeper.git":      "bkenks/gitkeeper",
+		"ssh://git@fj.homektb.com:2222/bkenks/gitkeeper.git": "bkenks/gitkeeper",
+		"https://gitlab.com/group/subgroup/proj.git":         "group/subgroup/proj",
+		"git@github.com:solo.git":                            "solo",
+	} {
+		clone, err := NewClone(url)
 		if err != nil {
-			t.Fatalf("%s: %v", c.in, err)
+			t.Errorf("%s: %v", url, err)
 		}
-		if u.Host != c.host || u.Namespace != c.ns || u.Name != c.name {
-			t.Errorf("%s: got %+v", c.in, u)
-		}
-		if u.Key() != c.key {
-			t.Errorf("%s: key=%q want %q", c.in, u.Key(), c.key)
+		if clone.Key != want {
+			t.Errorf("%s: key = %q, want %q", url, clone.Key, want)
 		}
 	}
 }

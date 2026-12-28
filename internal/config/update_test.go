@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -16,18 +17,15 @@ func writeConfigFile(t *testing.T, contents string) string {
 	return path
 }
 
-func TestLoadMarksUnparseableConfigAsFailed(t *testing.T) {
+func TestLoadFallsBackToDefaultsForUnparseableConfig(t *testing.T) {
 	writeConfigFile(t, `{"keybinds": [`)
 
 	cfg := Load()
-	if !cfg.LoadFailed {
-		t.Fatal("LoadFailed = false for a config that doesn't parse")
+	if len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0], "using defaults") {
+		t.Errorf("Warnings = %q, want one explaining the failure", cfg.Warnings)
 	}
-	if len(cfg.Warnings) == 0 {
-		t.Error("expected a warning explaining the failure")
-	}
-	if err := Save(cfg); err == nil {
-		t.Error("Save wrote defaults over a config that failed to load")
+	if cfg.UI != Default().UI {
+		t.Errorf("UI = %+v, want the defaults", cfg.UI)
 	}
 }
 

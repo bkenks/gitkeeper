@@ -3,6 +3,7 @@ package repolist
 import (
 	"slices"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bkenks/gitkeeper/internal/config"
@@ -48,6 +49,18 @@ func TestEscNeverQuits(t *testing.T) {
 	m := New(config.Default())
 	if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape}); isQuit(cmd) {
 		t.Error("esc quit the app; want esc to only go back")
+	}
+}
+
+func TestScanResultsFollowTheSortPickedDuringTheScan(t *testing.T) {
+	m := New(config.Default())
+	scanned := []domain.Repo{{Name: "beta", LastInteracted: time.Now()}, {Name: "alpha"}}
+
+	m.Update(tea.KeyPressMsg{Code: 'S', Text: "S"}) // recent → name a-z
+	m.SetRepos(scanned)
+
+	if got := m.List.Items()[0].(domain.Repo).Name; got != "alpha" {
+		t.Errorf("first repo = %q under %q, want alpha", got, m.List.Title)
 	}
 }
 

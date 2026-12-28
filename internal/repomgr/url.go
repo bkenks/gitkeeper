@@ -9,69 +9,13 @@ import (
 	"strings"
 )
 
-// RepoURL is a parsed git remote, split into the parts gitkeeper cares about.
-type RepoURL struct {
-	Host      string // e.g. github.com
-	Namespace string // e.g. bkenks, or group/subgroup for nested namespaces
-	Name      string // repo name, without .git
-}
-
-// Key is the namespace-qualified identifier used as the map key in config and
-// as the on-disk path suffix: "<namespace>/<name>".
-func (u RepoURL) Key() string {
-	if u.Namespace == "" {
-		return u.Name
-	}
-	return u.Namespace + "/" + u.Name
-}
-
-var (
-	// scp-like syntax: git@host:namespace/repo(.git)
-	scpRe = regexp.MustCompile(`^(?:([^@]+)@)?([^:/]+):(.+?)(?:\.git)?/?$`)
+// urlForms are the clone URLs gitkeeper accepts, each capturing the repo's
+// path. A URL is read as the first form it matches.
+var urlForms = []*regexp.Regexp{
 	// scheme URL: https://host/ns/repo  or  ssh://git@host[:port]/ns/repo
-	urlRe = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*)://(?:[^@/]+@)?([^:/]+)(?::\d+)?/(.+?)(?:\.git)?/?$`)
-)
-
-// ParseRepoURL parses https, http, ssh:// and scp-like (git@host:ns/repo) forms.
-func ParseRepoURL(raw string) (RepoURL, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return RepoURL{}, fmt.Errorf("empty url")
-	}
-
-	if m := urlRe.FindStringSubmatch(raw); m != nil {
-		ns, name, err := splitPath(m[3])
-		if err != nil {
-			return RepoURL{}, err
-		}
-		return RepoURL{Host: m[2], Namespace: ns, Name: name}, nil
-	}
-
-	if m := scpRe.FindStringSubmatch(raw); m != nil {
-		ns, name, err := splitPath(m[3])
-		if err != nil {
-			return RepoURL{}, err
-		}
-		return RepoURL{Host: m[2], Namespace: ns, Name: name}, nil
-	}
-
-	return RepoURL{}, fmt.Errorf("unrecognized git url: %q", raw)
-}
-
-// splitPath separates "group/subgroup/repo" into namespace + repo name. Empty,
-// "." and ".." segments are rejected, since the result becomes both a config
-// key and a path under the base dir.
-func splitPath(p string) (namespace, name string, err error) {
-	p = strings.TrimPrefix(strings.TrimSuffix(p, "/"), "/")
-	p = strings.TrimSuffix(p, ".git")
-	segments := strings.Split(p, "/")
-	for _, s := range segments {
-		if s == "" || s == "." || s == ".." {
-			return "", "", fmt.Errorf("url path %q has an empty, . or .. segment", p)
-		}
-	}
-	last := len(segments) - 1
-	return strings.Join(segments[:last], "/"), segments[last], nil
+	regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^@/]+@)?[^:/]+(?::\d+)?/(.+?)(?:\.git)?/?$`),
+	// scp-like syntax: git@host:namespace/repo(.git)
+	regexp.MustCompile(`^(?:[^@]+@)?[^:/]+:(.+?)(?:\.git)?/?$`),
 }
 
 // Clone is a repo about to be cloned: the URL as the user gave it, which git
@@ -81,11 +25,30 @@ type Clone struct {
 	Key string
 }
 
-// NewClone parses raw into a Clone.
+// NewClone parses an https, http, ssh:// or scp-like (git@host:ns/repo) URL.
 func NewClone(raw string) (Clone, error) {
-	u, err := ParseRepoURL(raw)
-	if err != nil {
-		return Clone{}, err
+	raw = strings.TrimSpace(raw)
+	for _, form := range urlForms {
+		if m := form.FindStringSubmatch(raw); m != nil {
+			key, err := repoKey(m[1])
+			if err != nil {
+				return Clone{}, err
+			}
+			return Clone{URL: raw, Key: key}, nil
+		}
 	}
-	return Clone{URL: strings.TrimSpace(raw), Key: u.Key()}, nil
+	return Clone{}, fmt.Errorf("unrecognized git url: %q", raw)
+}
+
+// repoKey cleans a URL's path into a repo key. Empty, "." and ".." segments are
+// rejected, since the key becomes a path under the base dir.
+func repoKey(p string) (string, error) {
+	p = strings.TrimPrefix(strings.TrimSuffix(p, "/"), "/")
+	p = strings.TrimSuffix(p, ".git")
+	for _, s := range strings.Split(p, "/") {
+		if s == "" || s == "." || s == ".." {
+			return "", fmt.Errorf("url path %q has an empty, . or .. segment", p)
+		}
+	}
+	return p, nil
 }

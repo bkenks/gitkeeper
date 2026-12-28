@@ -16,7 +16,7 @@ func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "-v", "--version":
-			fmt.Println("gitkeeper", version())
+			fmt.Println("gitkeeper", buildVersion)
 			return
 		case "-h", "--help":
 			printHelp()
@@ -30,7 +30,7 @@ func main() {
 		cfg.Warnings = append(cfg.Warnings, err.Error())
 	}
 
-	tui := app.New(cfg, version())
+	tui := app.New(cfg, buildVersion)
 	p := tea.NewProgram(tui)
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "gitkeeper: fatal:", err)
@@ -38,10 +38,8 @@ func main() {
 	}
 }
 
-// version is replaced at build time via -ldflags "-X main.buildVersion=..."
+// buildVersion is replaced at build time via -ldflags "-X main.buildVersion=..."
 var buildVersion = "dev"
-
-func version() string { return buildVersion }
 
 func printHelp() {
 	fmt.Println(`gitkeeper — a TUI git repo manager (clone + custom keybinds)

@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"os"
 	"os/exec"
 
@@ -10,13 +11,7 @@ import (
 
 // resolveShell returns the configured shell, or else the login shell.
 func resolveShell(configured string) string {
-	if configured != "" {
-		return configured
-	}
-	if s := os.Getenv("SHELL"); s != "" {
-		return s
-	}
-	return "/bin/sh"
+	return cmp.Or(configured, os.Getenv("SHELL"), "/bin/sh")
 }
 
 // OpenShellCmd opens shell, or the login shell when it is empty, in dir.

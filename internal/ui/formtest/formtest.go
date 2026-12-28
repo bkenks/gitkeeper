@@ -22,14 +22,15 @@ func Press(screen tea.Model, msg tea.Msg, isEmitted func(tea.Msg) bool) []tea.Ms
 			continue
 		}
 		_, cmd := screen.Update(next)
-		queue = append(queue, runCmd(cmd)...)
+		queue = append(queue, RunCmd(cmd)...)
 	}
 	return emitted
 }
 
-// runCmd runs cmd, dropping it if it hasn't returned within a short wait —
-// those are timers such as the cursor blink, which the tests don't need.
-func runCmd(cmd tea.Cmd) []tea.Msg {
+// RunCmd runs cmd and any batch inside it, returning the messages produced. A
+// command is dropped if it hasn't returned within a short wait — those are timers
+// such as the cursor blink, which the tests don't need.
+func RunCmd(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
 		return nil
 	}
@@ -47,7 +48,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 	}
 	var msgs []tea.Msg
 	for _, inner := range batch {
-		msgs = append(msgs, runCmd(inner)...)
+		msgs = append(msgs, RunCmd(inner)...)
 	}
 	return msgs
 }

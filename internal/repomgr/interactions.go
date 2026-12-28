@@ -10,7 +10,7 @@ import (
 	"github.com/bkenks/gitkeeper/internal/config"
 )
 
-type InteractionStore map[string]time.Time
+type interactionStore map[string]time.Time
 
 // interactionsFilePath sits in config.DataDir, so the dev build keeps its own
 // recency history.
@@ -18,8 +18,8 @@ func interactionsFilePath() string {
 	return filepath.Join(config.DataDir(), "interactions.json")
 }
 
-func LoadInteractions() InteractionStore {
-	store := make(InteractionStore)
+func loadInteractions() interactionStore {
+	store := make(interactionStore)
 	data, err := os.ReadFile(interactionsFilePath())
 	if err != nil {
 		return store
@@ -34,7 +34,7 @@ func LoadInteractions() InteractionStore {
 // only costs the repo its place in the recency sort, so callers report it
 // without stopping the action that triggered it.
 func SaveInteraction(repoPath string) error {
-	store := LoadInteractions()
+	store := loadInteractions()
 	store[repoPath] = time.Now()
 
 	data, err := json.Marshal(store)

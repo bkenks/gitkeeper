@@ -6,12 +6,7 @@ import (
 	"time"
 )
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// Interface
-//
-// Repo (list.Item):
-//	- Represents a repository
-
+// Repo is one git repo under the repo directory, and an item of the repo list.
 type Repo struct {
 	Name, Path     string
 	AbsPath        string
@@ -27,6 +22,9 @@ type Repo struct {
 	UnpushedCommits  int
 	UncommittedFiles int
 }
+
+// FilterValue is what the repo list's filter matches against.
+func (r Repo) FilterValue() string { return r.Name }
 
 // Namespace is the repo's path with its own name stripped — e.g. "bkenks" for
 // "bkenks/myrepo", or "foo/bar" for "foo/bar/repo". Empty for a repo sitting
@@ -64,7 +62,3 @@ func plural(n int, one, many string) string {
 	}
 	return many
 }
-func (r Repo) FilterValue() string { return r.Name }
-
-// End "Interface"
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
