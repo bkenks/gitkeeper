@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"github.com/bkenks/gitkeeper/internal/commands"
+	"github.com/bkenks/gitkeeper/internal/constants"
 	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/styles"
 )
@@ -24,8 +25,7 @@ func New(repoKey string) *Model {
 		huh.NewNote().Title("Under construction").
 			Description("Per-repo settings will live here. There's nothing to set yet."),
 	}
-	m.form = huh.NewForm(huh.NewGroup(m.fields...)).
-		WithKeyMap(styles.FormKeyMap()).WithShowHelp(false).WithTheme(styles.FormTheme)
+	m.form = styles.NewForm(styles.FormKeyMap(), m.fields...)
 	m.resize()
 	return m
 }
@@ -52,5 +52,5 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) resize() { m.form = styles.FitForm(m.form, m.title) }
 
 func (m *Model) View() tea.View {
-	return tea.NewView(styles.RenderFormScreen(m.title, m.form, styles.BackKey))
+	return tea.NewView(styles.RenderFormScreen(m.title, m.form, constants.BackKey))
 }

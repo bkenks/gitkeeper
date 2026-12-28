@@ -6,6 +6,7 @@ package keybinds
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -22,19 +23,14 @@ import (
 	"github.com/bkenks/gitkeeper/internal/styles"
 )
 
-type keyMap struct {
-	New, Edit, Delete, Exit key.Binding
-}
-
-var keys = keyMap{
+var keys = struct{ New, Edit, Delete key.Binding }{
 	New:    key.NewBinding(key.WithKeys("n", "N"), key.WithHelp("n", "new")),
 	Edit:   key.NewBinding(key.WithKeys("e", "E"), key.WithHelp("e", "edit")),
 	Delete: key.NewBinding(key.WithKeys("ctrl+\\"), key.WithHelp("ctrl+\\", "delete")),
-	Exit:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back")),
 }
 
 func helpKeys() []key.Binding {
-	return []key.Binding{keys.New, keys.Edit, keys.Delete, keys.Exit}
+	return []key.Binding{keys.New, keys.Edit, keys.Delete, constants.BackKey}
 }
 
 type keybindItem struct{ config.Keybind }
@@ -66,19 +62,13 @@ type Model struct {
 // New builds the screen over a copy of cfg's keybinds. reserved lists the keys
 // the repo list already uses, which custom keybinds may not take.
 func New(cfg config.Config, reserved []string) *Model {
-	w, h := styles.ContentSize(0)
-	l := styles.NewList(nil, styles.NewDelegate(), w, h)
+	l := styles.NewList(styles.ContentSize(0))
 	l.Title = "Keybinds"
-	l.KeyMap.Quit = constants.ListQuit
 	l.SetFilteringEnabled(false)
 	l.AdditionalShortHelpKeys = helpKeys
 	l.AdditionalFullHelpKeys = helpKeys
 
-	m := &Model{
-		list:     l,
-		keybinds: append([]config.Keybind(nil), cfg.Keybinds...),
-		reserved: reserved,
-	}
+	m := &Model{list: l, keybinds: slices.Clone(cfg.Keybinds), reserved: reserved}
 	m.refresh()
 	return m
 }
@@ -101,26 +91,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateForm(msg)
 	}
 
-	keyMsg, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		var cmd tea.Cmd
-		m.list, cmd = m.list.Update(msg)
-		return m, cmd
-	}
-
-	switch {
-	case key.Matches(keyMsg, constants.GlobalKeyMap.Quit):
-		return m, tea.Quit
-	case key.Matches(keyMsg, keys.Exit):
-		return m, commands.SetState(domain.StateMain)
-	case key.Matches(keyMsg, keys.New):
-		return m, m.startEdit(-1)
-	case key.Matches(keyMsg, keys.Edit):
-		if len(m.keybinds) > 0 {
+	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
+		hasKeybinds := len(m.keybinds) > 0
+		switch {
+		case key.Matches(keyMsg, constants.QuitKey):
+			return m, tea.Quit
+		case key.Matches(keyMsg, constants.BackKey):
+			return m, commands.SetState(domain.StateMain)
+		case key.Matches(keyMsg, keys.New):
+			return m, m.startEdit(-1)
+		case key.Matches(keyMsg, keys.Edit) && hasKeybinds:
 			return m, m.startEdit(m.list.Index())
-		}
-	case key.Matches(keyMsg, keys.Delete):
-		if len(m.keybinds) > 0 {
+		case key.Matches(keyMsg, keys.Delete) && hasKeybinds:
 			return m, m.startDelete(m.list.Index())
 		}
 	}
@@ -171,8 +153,7 @@ func (m *Model) startDelete(index int) tea.Cmd {
 
 func (m *Model) newForm(formKeys *huh.KeyMap, fields ...huh.Field) *huh.Form {
 	m.formFields = fields
-	return huh.NewForm(huh.NewGroup(fields...)).
-		WithKeyMap(formKeys).WithShowHelp(false).WithTheme(styles.FormTheme)
+	return styles.NewForm(formKeys, fields...)
 }
 
 func (m *Model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -197,14 +178,12 @@ func (m *Model) applyForm() tea.Cmd {
 		if !m.isDeleteConfirmed {
 			return nil
 		}
-		m.keybinds = append(m.keybinds[:m.editIndex], m.keybinds[m.editIndex+1:]...)
+		m.keybinds = slices.Delete(m.keybinds, m.editIndex, m.editIndex+1)
 	case purposeEdit:
 		saved := *m.draft
 		keys, err := keybind.Parse(saved.Keys)
 		if err != nil {
-			return func() tea.Msg {
-				return events.Toast{Level: events.ToastError, Msg: "keybind not saved: " + err.Error()}
-			}
+			return commands.ToastCmd(events.ToastError, "keybind not saved: "+err.Error())
 		}
 		saved.Keys = keys
 		if m.editIndex < 0 {
@@ -215,7 +194,7 @@ func (m *Model) applyForm() tea.Cmd {
 	}
 	m.refresh()
 
-	keybinds := append([]config.Keybind(nil), m.keybinds...)
+	keybinds := slices.Clone(m.keybinds)
 	return func() tea.Msg { return events.KeybindsChanged{Keybinds: keybinds} }
 }
 
@@ -251,22 +230,17 @@ func (m *Model) View() tea.View {
 		return tea.NewView(m.list.View())
 	}
 
-	title := "Delete Keybind"
-	if m.purpose == purposeEdit {
-		title = "New Keybind"
-		if m.editIndex >= 0 {
-			title = "Edit Keybind"
-		}
+	if m.purpose == purposeDelete {
+		return tea.NewView(styles.RenderFormScreen("Delete Keybind", m.form, constants.BackKey))
 	}
-	formKeys := []key.Binding{styles.BackKey}
-	if m.purpose == purposeEdit {
-		formKeys = []key.Binding{styles.SaveKey, styles.BackKey}
+
+	title := "New Keybind"
+	if m.editIndex >= 0 {
+		title = "Edit Keybind"
 	}
-	rows := []string{styles.RenderFormScreen(title, m.form, formKeys...)}
-	if m.purpose == purposeEdit {
-		width, _ := styles.ContentSize(0)
-		keyNamesHelp := styles.Subtle(keybind.KeyNamesHelp)
-		rows = append(rows, lipgloss.NewStyle().Width(width).Render(keyNamesHelp))
-	}
-	return tea.NewView(lipgloss.JoinVertical(lipgloss.Left, rows...))
+	width, _ := styles.ContentSize(0)
+	return tea.NewView(lipgloss.JoinVertical(lipgloss.Left,
+		styles.RenderFormScreen(title, m.form, styles.SaveKey, constants.BackKey),
+		lipgloss.NewStyle().Width(width).Render(styles.Subtle(keybind.KeyNamesHelp)),
+	))
 }

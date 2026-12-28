@@ -4,32 +4,17 @@ import (
 	"charm.land/bubbles/v2/key"
 )
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// Global Key Map
+var (
+	// QuitKey quits from any screen that isn't taking text.
+	QuitKey = key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit"))
 
-type globalKeyMap struct {
-	Quit key.Binding
-}
+	// ListQuit replaces the list component's own quit binding, which bubbles v2
+	// sets to "v". Only q quits; esc is always back.
+	ListQuit = key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "quit"))
 
-var GlobalKeyMap = globalKeyMap{
-	Quit: key.NewBinding(
-		key.WithKeys("q", "ctrl+c"),
-		key.WithHelp("q", "quit"),
-	),
-}
-
-// ListQuit replaces the list component's own quit binding, which bubbles v2
-// sets to "v". Only q quits; esc is always back.
-var ListQuit = key.NewBinding(
-	key.WithKeys("q"),
-	key.WithHelp("q", "quit"),
+	// BackKey leaves a screen without saving.
+	BackKey = key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"))
 )
-
-// End "Global Key Map"
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// Repo List Key Map
 
 type repoListKeyMap struct {
 	Clone       key.Binding
@@ -75,7 +60,7 @@ var RepoListKeyMap = repoListKeyMap{
 		key.WithKeys("2"),
 		key.WithHelp("2", "keybinds"),
 	),
-	Quit: GlobalKeyMap.Quit,
+	Quit: QuitKey,
 	PullAll: key.NewBinding(
 		key.WithKeys("p"),
 		key.WithHelp("p", "pull all"),
@@ -151,19 +136,12 @@ func (k repoListKeyMap) FullHelp() []key.Binding {
 	return binds
 }
 
-// End "Repo List Key Map"
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// Confirm Key Map
-
 type confirmKeyMap struct {
 	Left     key.Binding
 	Right    key.Binding
 	Move     key.Binding // display-only: the ←/→ hint shown in help
 	Activate key.Binding
 	Proceed  key.Binding // ctrl+p: instant confirm shortcut (hidden from help)
-	Exit     key.Binding
 }
 
 var ConfirmKeyMap = confirmKeyMap{
@@ -185,44 +163,13 @@ var ConfirmKeyMap = confirmKeyMap{
 	),
 	Proceed: key.NewBinding(
 		key.WithKeys("ctrl+p"),
-		key.WithHelp("ctrl+p", "delete now"),
-	),
-	Exit: key.NewBinding(
-		key.WithKeys("esc"),
-		key.WithHelp("esc", "back"),
 	),
 }
 
 func (k confirmKeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Move, k.Activate, k.Exit, GlobalKeyMap.Quit}
+	return []key.Binding{k.Move, k.Activate, BackKey, QuitKey}
 }
 
-// End "Confirm Key Map"
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// Clone Repo Key Map
-
-type cloneRepoKeyMap struct {
-	Exit    key.Binding
-	Proceed key.Binding
-}
-
-var CloneRepoKeyMap = cloneRepoKeyMap{
-	Exit: key.NewBinding(
-		key.WithKeys("esc"),
-		key.WithHelp("esc", "back"),
-	),
-	// Proceed takes ctrl+s, the save key on every form, and keeps ctrl+p.
-	Proceed: key.NewBinding(
-		key.WithKeys("ctrl+s", "ctrl+p"),
-		key.WithHelp("ctrl+s", "proceed"),
-	),
-}
-
-func (k cloneRepoKeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Proceed, k.Exit}
-}
-
-// End "Clone Repo Key Map"
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// CloneKey starts cloning the pasted URLs. It takes ctrl+s, the save key on
+// every form, and keeps ctrl+p.
+var CloneKey = key.NewBinding(key.WithKeys("ctrl+s", "ctrl+p"), key.WithHelp("ctrl+s", "proceed"))

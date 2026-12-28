@@ -49,8 +49,8 @@ func TestPasteKeepsMoreURLsThanTheTextareaShows(t *testing.T) {
 
 func TestViewStartsWithTitleAndFillsHeight(t *testing.T) {
 	m := newSizedModel(t, 80, 30)
-	_, height := sizeBuffer()
 	_, contentHeight := styles.FullContentSize(0)
+	height := contentHeight - lipgloss.Height(headerView()) - lipgloss.Height(footerView())
 
 	content := m.View().Content
 

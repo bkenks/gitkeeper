@@ -38,8 +38,7 @@ func New(cfg config.Config, problem error) *Model {
 			Placeholder("~/Development").
 			Value(&m.dir).Validate(validate),
 	}
-	m.form = huh.NewForm(huh.NewGroup(m.fields...)).
-		WithKeyMap(formKeys).WithShowHelp(false).WithTheme(styles.FormTheme)
+	m.form = styles.NewForm(formKeys, m.fields...)
 	m.resize()
 	return m
 }

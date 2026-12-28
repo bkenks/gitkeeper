@@ -10,6 +10,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/bkenks/gitkeeper/internal/commands"
 	"github.com/bkenks/gitkeeper/internal/config"
+	"github.com/bkenks/gitkeeper/internal/constants"
 	"github.com/bkenks/gitkeeper/internal/domain"
 	"github.com/bkenks/gitkeeper/internal/events"
 	"github.com/bkenks/gitkeeper/internal/styles"
@@ -28,8 +29,7 @@ type Model struct {
 func New(cfg config.Config) *Model {
 	m := &Model{draft: &cfg}
 	m.fields = m.newFields()
-	m.form = huh.NewForm(huh.NewGroup(m.fields...)).
-		WithKeyMap(styles.FormKeyMap()).WithShowHelp(false).WithTheme(styles.FormTheme)
+	m.form = styles.NewForm(styles.FormKeyMap(), m.fields...)
 	m.resize()
 	return m
 }
@@ -129,5 +129,5 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) resize() { m.form = styles.FitForm(m.form, title) }
 
 func (m *Model) View() tea.View {
-	return tea.NewView(styles.RenderFormScreen(title, m.form, styles.SaveKey, styles.BackKey))
+	return tea.NewView(styles.RenderFormScreen(title, m.form, styles.SaveKey, constants.BackKey))
 }

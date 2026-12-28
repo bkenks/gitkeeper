@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"charm.land/bubbles/v2/list"
-	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/textarea"
 	"charm.land/lipgloss/v2"
 	colorful "github.com/lucasb-eyer/go-colorful"
 )
@@ -60,7 +60,7 @@ func TestApplyDerivesColorsFromEachBase(t *testing.T) {
 
 	for name, got := range map[string]any{
 		"MenuTitle background":   MenuTitle.GetBackground(),
-		"list title background":  NewList(nil, NewDelegate(), 10, 10).Styles.Title.GetBackground(),
+		"list title background":  NewList(10, 10).Styles.Title.GetBackground(),
 		"form focused button bg": FormTheme.Theme(true).Focused.FocusedButton.GetBackground(),
 	} {
 		if want := lipgloss.Color(p.Main.Hex()); got != want {
@@ -70,7 +70,7 @@ func TestApplyDerivesColorsFromEachBase(t *testing.T) {
 	for name, got := range map[string]any{
 		"selected row title": NewDelegate().Styles.SelectedTitle.GetForeground(),
 		"repo path":          DialogRepoPath.GetForeground(),
-		"filter prompt":      NewList(nil, NewDelegate(), 10, 10).Styles.Filter.Focused.Prompt.GetForeground(),
+		"filter prompt":      NewList(10, 10).Styles.Filter.Focused.Prompt.GetForeground(),
 		"form selector":      FormTheme.Theme(true).Focused.SelectSelector.GetForeground(),
 	} {
 		if want := lipgloss.Color(p.Accent.Hex()); got != want {
@@ -120,17 +120,17 @@ func TestWidgetsFollowBackground(t *testing.T) {
 
 	for _, isDark := range []bool{false, true} {
 		Apply(DefaultPalette, isDark)
-		wantInput := textinput.DefaultStyles(isDark).Focused.Placeholder.GetForeground()
-		ti := NewTextInput()
-		if got := ti.Styles().Focused.Placeholder.GetForeground(); got != wantInput {
-			t.Errorf("isDark=%v: text input placeholder = %v, want %v", isDark, got, wantInput)
+		wantArea := textarea.DefaultStyles(isDark).Focused.Placeholder.GetForeground()
+		ta := NewTextArea()
+		if got := ta.Styles().Focused.Placeholder.GetForeground(); got != wantArea {
+			t.Errorf("isDark=%v: text area placeholder = %v, want %v", isDark, got, wantArea)
 		}
 		if got := FormTheme.Theme(!isDark); got.Focused.Title.GetForeground() !=
 			FormTheme.Theme(isDark).Focused.Title.GetForeground() {
 			t.Errorf("isDark=%v: FormTheme follows huh's guess instead of IsDark", isDark)
 		}
 		wantPadding := list.DefaultStyles(isDark).StatusBar.GetPaddingLeft()
-		if got := NewList(nil, NewDelegate(), 10, 10).Styles.StatusBar.GetPaddingLeft(); got != wantPadding {
+		if got := NewList(10, 10).Styles.StatusBar.GetPaddingLeft(); got != wantPadding {
 			t.Errorf("isDark=%v: list status bar lost its layout", isDark)
 		}
 	}

@@ -5,7 +5,6 @@ import (
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/progress"
 	"charm.land/bubbles/v2/textarea"
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
@@ -26,9 +25,10 @@ func NewDelegate() list.DefaultDelegate {
 	return d
 }
 
-// NewList returns a list styled by StyleList.
-func NewList(items []list.Item, delegate list.ItemDelegate, width, height int) list.Model {
-	l := list.New(items, delegate, width, height)
+// NewList returns an empty list in the palette's colors.
+func NewList(width, height int) list.Model {
+	l := list.New(nil, NewDelegate(), width, height)
+	l.KeyMap.Quit = constants.ListQuit
 	StyleList(&l)
 	return l
 }
@@ -63,13 +63,6 @@ func StyleList(l *list.Model) {
 // accent.
 func NewProgress() progress.Model {
 	return progress.New(progress.WithColors(Main, Accent), progress.WithoutPercentage())
-}
-
-// NewTextInput returns a text input styled for the terminal background.
-func NewTextInput() textinput.Model {
-	ti := textinput.New()
-	ti.SetStyles(textinput.DefaultStyles(IsDark))
-	return ti
 }
 
 // NewTextArea returns a text area styled for the terminal background.
@@ -116,11 +109,19 @@ func colorFormFields(f *huh.FieldStyles) {
 	f.TextInput.Prompt = f.TextInput.Prompt.Foreground(Accent)
 }
 
+// NewForm builds a one-page form of fields in the palette's colors, without
+// huh's help since RenderFormScreen draws it.
+func NewForm(keys *huh.KeyMap, fields ...huh.Field) *huh.Form {
+	return huh.NewForm(huh.NewGroup(fields...)).
+		WithKeyMap(keys).WithShowHelp(false).WithTheme(FormTheme)
+}
+
 // FormKeyMap is huh's default key map with BackKey cancelling the form, ↑/↓
-// moving between fields and ←/→ moving between a select's options.
+// moving between fields and ←/→ moving between a select's options. huh leaves
+// quit out of a field's help, so screens pass BackKey to RenderFormScreen.
 func FormKeyMap() *huh.KeyMap {
 	keys := huh.NewDefaultKeyMap()
-	keys.Quit = BackKey
+	keys.Quit = constants.BackKey
 
 	keys.Input.Prev, keys.Input.Next = formPrevKey(), formNextKey()
 	keys.Confirm.Prev, keys.Confirm.Next = formPrevKey(), formNextKey()
@@ -152,11 +153,6 @@ func formOptionNextKey() key.Binding {
 
 // SaveKey saves a form from whichever field has focus.
 var SaveKey = key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "save"))
-
-// BackKey leaves a form without saving. FormKeyMap makes it the form's quit
-// key; huh leaves quit out of a field's help, so screens pass it to
-// RenderFormScreen.
-var BackKey = key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"))
 
 // UpdateForm passes msg to form, whose fields are fields, saving the form
 // instead when msg is SaveKey.

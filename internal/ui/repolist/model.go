@@ -36,7 +36,6 @@ type Model struct {
 	pullCh    <-chan events.PullResult
 	pullDone  int
 	pullTotal int
-	pulled    int
 	skipped   []events.PullResult
 	progress  progress.Model
 	spinner   spinner.Model
@@ -55,8 +54,9 @@ func (r row) Description() string { return r.description }
 func (r row) FilterValue() string { return r.title }
 
 func (d rowDelegate) Render(w io.Writer, m list.Model, index int, item list.Item) {
-	repo := ConvertToRepoType(item)
-	d.DefaultDelegate.Render(w, m, index, row{repo.Name, d.describe(repo)})
+	if repo, ok := item.(domain.Repo); ok {
+		d.DefaultDelegate.Render(w, m, index, row{repo.Name, d.describe(repo)})
+	}
 }
 
 // describe is a row's second line: where the repo is, then any git stats.
@@ -79,27 +79,15 @@ func (m *Model) updateDelegate() {
 }
 
 func New(cfg config.Config) *Model {
-	w, h := styles.ContentSize(0)
-	newList := styles.NewList(
-		[]list.Item{},
-		styles.NewDelegate(),
-		w, h,
-	)
-	newList.KeyMap.Quit = constants.ListQuit
-	newList.AdditionalShortHelpKeys = constants.RepoListKeyMap.ShortHelp
-	newList.AdditionalFullHelpKeys = constants.RepoListKeyMap.FullHelp
-
-	sp := spinner.New(spinner.WithSpinner(spinner.Dot))
-	sp.Style = lipgloss.NewStyle().Foreground(styles.MainText)
-
 	m := &Model{
-		List:     newList,
-		progress: styles.NewProgress(),
-		spinner:  sp,
+		List:    styles.NewList(0, 0),
+		cfg:     cfg,
+		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 	}
-	m.SetConfig(cfg)
+	m.List.AdditionalShortHelpKeys = constants.RepoListKeyMap.ShortHelp
+	m.List.AdditionalFullHelpKeys = constants.RepoListKeyMap.FullHelp
 	m.SetView(cfg.UI)
-	m.applySize()
+	m.Restyle()
 	return m
 }
 
@@ -131,11 +119,9 @@ func (m *Model) setSort(mode domain.SortMode) tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var cmd tea.Cmd
-	var cmds []tea.Cmd
+	var cmd, listCmd tea.Cmd
 
 	switch msg := msg.(type) {
-
 	case tea.WindowSizeMsg:
 		m.applySize()
 
@@ -148,138 +134,115 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A key bound to a repo action is consumed here: the list has its own
 		// meaning for several of them (d/f page forward, g jumps to the top),
 		// so forwarding it too would fire both.
-		if handled, keyCmds := m.handleKey(msg); handled {
-			return m, tea.Batch(keyCmds...)
+		if handled, keyCmd := m.handleKey(msg); handled {
+			return m, keyCmd
 		}
 
 	case events.PullAllStarted:
 		m.pullTotal = msg.Total
 		m.pullCh = msg.Results
-		cmds = append(cmds, commands.WaitForPullCmd(m.pullCh))
+		cmd = commands.WaitForPullCmd(m.pullCh)
 
 	case events.PullResult:
 		m.pullDone++
-		if msg.Reason == "" {
-			m.pulled++
-		} else {
+		if msg.Reason != "" {
 			m.skipped = append(m.skipped, msg)
 		}
-		cmds = append(cmds, commands.WaitForPullCmd(m.pullCh))
+		cmd = commands.WaitForPullCmd(m.pullCh)
 
 	case events.PullAllDrained:
-		pulled, skipped := m.pulled, m.skipped
+		done := events.PullAllReposComplete{Pulled: m.pullDone - len(m.skipped), Skipped: m.skipped}
 		m.pulling = false
 		m.pullCh = nil
 		m.applySize()
-		cmds = append(cmds, func() tea.Msg {
-			return events.PullAllReposComplete{Pulled: pulled, Skipped: skipped}
-		})
+		cmd = func() tea.Msg { return done }
 
 	case spinner.TickMsg:
 		if m.pulling {
 			m.spinner, cmd = m.spinner.Update(msg)
-			cmds = append(cmds, cmd)
 		}
 	}
 
-	m.List, cmd = m.List.Update(msg)
-	cmds = append(cmds, cmd)
-	return m, tea.Batch(cmds...)
+	m.List, listCmd = m.List.Update(msg)
+	return m, tea.Batch(cmd, listCmd)
+}
+
+// selectedRepo returns the repo under the cursor, or false when there is none.
+func (m *Model) selectedRepo() (domain.Repo, bool) {
+	repo, ok := m.List.SelectedItem().(domain.Repo)
+	return repo, ok
 }
 
 // handleKey runs the repo-list keybinds, reporting whether msg matched one of
-// them along with the commands it produced.
-func (m *Model) handleKey(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
-	var cmds []tea.Cmd
+// them along with the command it produced.
+func (m *Model) handleKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	keys := constants.RepoListKeyMap
+	repo, hasRepo := m.selectedRepo()
 
 	switch {
-	case key.Matches(msg, constants.RepoListKeyMap.Clone):
-		cmds = append(cmds, commands.SetState(domain.StateCloneRepo))
-
-	case key.Matches(msg, constants.RepoListKeyMap.Delete):
-		repo := ConvertToRepoType(m.List.SelectedItem())
-		if repo.AbsPath == "" {
-			break
-		}
-		cmds = append(cmds, func() tea.Msg { return events.DeleteRequested{Repo: repo} })
-
-	case key.Matches(msg, constants.RepoListKeyMap.Settings):
-		cmds = append(cmds, commands.SetState(domain.StateSettings))
-
-	case key.Matches(msg, constants.RepoListKeyMap.Refresh):
-		cmds = append(cmds, commands.RefreshReposCmd(m.cfg))
-
-	case key.Matches(msg, constants.RepoListKeyMap.CopyPath):
-		cmds = append(cmds, commands.CopyPathCmd(AbsRepoPath(m.List.SelectedItem())))
-
-	case key.Matches(msg, constants.RepoListKeyMap.Keybinds):
-		cmds = append(cmds, commands.SetState(domain.StateKeybinds))
-
-	case key.Matches(msg, constants.RepoListKeyMap.Shell):
-		repo := ConvertToRepoType(m.List.SelectedItem())
-		if repo.AbsPath == "" {
-			break
-		}
-		cmds = append(cmds, recordInteraction(repo.Path), commands.OpenShellCmd(m.cfg.Tools.Shell, repo.AbsPath))
-
-	case key.Matches(msg, constants.RepoListKeyMap.PullAll):
-		if m.pulling {
-			break // already pulling; ignore repeat presses
-		}
-		m.pulling = true
-		m.pullDone, m.pullTotal, m.pulled = 0, 0, 0
-		m.skipped = nil
-		m.applySize()
-		cmds = append(cmds, commands.PullAllReposCmd(m.cfg), m.spinner.Tick)
-
-	case key.Matches(msg, constants.RepoListKeyMap.RepoConfig):
-		repo := ConvertToRepoType(m.List.SelectedItem())
-		if repo.AbsPath == "" {
-			break
-		}
-		cmds = append(cmds, func() tea.Msg { return events.OpenRepoSettings{Key: repo.Path} })
-
-	case key.Matches(msg, constants.RepoListKeyMap.ToggleStats):
+	case key.Matches(msg, keys.Clone):
+		return true, commands.SetState(domain.StateCloneRepo)
+	case key.Matches(msg, keys.Settings):
+		return true, commands.SetState(domain.StateSettings)
+	case key.Matches(msg, keys.Keybinds):
+		return true, commands.SetState(domain.StateKeybinds)
+	case key.Matches(msg, keys.Refresh):
+		return true, commands.RefreshReposCmd(m.cfg)
+	case key.Matches(msg, keys.CopyPath):
+		return true, commands.CopyPathCmd(repo.AbsPath)
+	case key.Matches(msg, keys.PullAll):
+		return true, m.startPull()
+	case key.Matches(msg, keys.ToggleStats):
 		m.showStats = !m.showStats
 		m.updateDelegate()
-
-	case key.Matches(msg, constants.RepoListKeyMap.CycleSort):
+		return true, nil
+	case key.Matches(msg, keys.CycleSort):
 		mode := m.sort.Next()
-		cmds = append(cmds, m.setSort(mode), func() tea.Msg { return events.SortModeChanged{Mode: mode} })
+		return true, tea.Batch(m.setSort(mode),
+			func() tea.Msg { return events.SortModeChanged{Mode: mode} })
 
-	default:
-		return m.runKeybind(msg)
+	case key.Matches(msg, keys.Delete, keys.RepoConfig, keys.Shell) && !hasRepo:
+		return true, nil
+	case key.Matches(msg, keys.Delete):
+		return true, func() tea.Msg { return events.DeleteRequested{Repo: repo} }
+	case key.Matches(msg, keys.RepoConfig):
+		return true, func() tea.Msg { return events.OpenRepoSettings{Key: repo.Path} }
+	case key.Matches(msg, keys.Shell):
+		return true, tea.Batch(recordInteraction(repo.Path),
+			commands.OpenShellCmd(m.cfg.Tools.Shell, repo.AbsPath))
 	}
-	return true, cmds
+
+	for _, bind := range m.cfg.Keybinds {
+		if bind.Keys != msg.Keystroke() && bind.Keys != msg.String() {
+			continue
+		}
+		if !hasRepo {
+			return true, nil
+		}
+		return true, tea.Batch(recordInteraction(repo.Path),
+			commands.RunKeybindCmd(m.cfg.Tools.Shell, bind, repo.AbsPath))
+	}
+	return false, nil
+}
+
+// startPull begins a pull-all, unless one is already running.
+func (m *Model) startPull() tea.Cmd {
+	if m.pulling {
+		return nil
+	}
+	m.pulling = true
+	m.pullDone, m.pullTotal, m.skipped = 0, 0, nil
+	m.applySize()
+	return tea.Batch(commands.PullAllReposCmd(m.cfg), m.spinner.Tick)
 }
 
 // recordInteraction marks the repo as just used, for the recency sort. It
 // returns an error toast if that can't be saved, or nil.
 func recordInteraction(key string) tea.Cmd {
 	if err := repomgr.SaveInteraction(key); err != nil {
-		msg := events.Toast{
-			Level: events.ToastError,
-			Msg:   fmt.Sprintf("couldn't record recent use: %v", err),
-		}
-		return func() tea.Msg { return msg }
+		return commands.ToastCmd(events.ToastError, fmt.Sprintf("couldn't record recent use: %v", err))
 	}
 	return nil
-}
-
-// runKeybind runs the custom keybind bound to msg in the selected repo.
-func (m *Model) runKeybind(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
-	for _, bind := range m.cfg.Keybinds {
-		if bind.Keys != msg.Keystroke() && bind.Keys != msg.String() {
-			continue
-		}
-		repo := ConvertToRepoType(m.List.SelectedItem())
-		if repo.AbsPath == "" {
-			return true, nil
-		}
-		return true, []tea.Cmd{recordInteraction(repo.Path),
-			commands.RunKeybindCmd(m.cfg.Tools.Shell, bind, repo.AbsPath)}
-	}
-	return false, nil
 }
 
 // ReservedKeys lists every key the repo list already answers to, so a custom
@@ -329,8 +292,8 @@ func (m *Model) applySize() {
 	m.progress.SetWidth(styles.ProgressBarWidth(w))
 }
 
-// Restyle re-applies the current styles after styles.Apply changed them, such
-// as new colors saved from settings.
+// Restyle applies the current styles, which styles.Apply changes when new
+// colors are saved from settings.
 func (m *Model) Restyle() {
 	styles.StyleList(&m.List)
 	m.updateDelegate()

@@ -150,11 +150,6 @@ func rebuildStyles() {
 		Padding(0, 1).
 		Margin(1, 0, 1, 2)
 
-	MenuSubStyle = lipgloss.NewStyle().
-		Foreground(Muted).
-		MarginLeft(2).
-		MarginBottom(1)
-
 	SelectedButton = ButtonStyle.
 		Background(Main).
 		Foreground(OnMain).
