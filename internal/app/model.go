@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/progress"
-	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/bkenks/gitkeeper/internal/commands"
@@ -22,7 +21,6 @@ import (
 	"github.com/bkenks/gitkeeper/internal/ui/confirm"
 	"github.com/bkenks/gitkeeper/internal/ui/keybinds"
 	"github.com/bkenks/gitkeeper/internal/ui/repolist"
-	"github.com/bkenks/gitkeeper/internal/ui/reposdir"
 	"github.com/bkenks/gitkeeper/internal/ui/reposettings"
 	"github.com/bkenks/gitkeeper/internal/ui/settings"
 	"github.com/bkenks/gitkeeper/internal/ui/splash"
@@ -45,16 +43,9 @@ const (
 type ModelManager struct {
 	cfg config.Config
 
-	state         domain.SessionState
-	splash        splash.Model
-	main          repolist.Model
-	confirmDelete confirm.Model
-	clonerepos    clonerepos.Model
-	settingsModel *settings.Model
-	repoSettings  *reposettings.Model
-	keybinds      *keybinds.Model
-	reposDir      *reposdir.Model
-
+	// main outlives the other screens, which are built each time they open.
+	main   repolist.Model
+	state  domain.SessionState
 	active tea.Model
 
 	// clone batch progress
@@ -80,21 +71,18 @@ func New(cfg config.Config, version string) *ModelManager {
 
 	m := &ModelManager{
 		cfg:           cfg,
-		splash:        *splash.New(version),
 		main:          *repolist.New(),
-		confirmDelete: *confirm.New(),
-		clonerepos:    *clonerepos.New(),
+		state:         domain.StateSplash,
+		active:        splash.New(version),
 		cloneProgress: styles.NewProgress(),
 	}
 
 	m.main.SetKeybinds(cfg.Keybinds)
-	m.state = domain.StateSplash
-	m.active = &m.splash
 	return m
 }
 
 func (m *ModelManager) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.splash.Init()}
+	cmds := []tea.Cmd{m.active.Init()}
 	if m.cfg.ValidateRepoRoot() == nil {
 		cmds = append(cmds, commands.RefreshReposCmd())
 	}
@@ -117,59 +105,22 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg := msg.(type) {
 
 		case events.SetState:
-			m.state = msg.State
-
-			switch m.state {
-			case domain.StateSplash:
-				m.active = &m.splash
-
-			case domain.StateMain, domain.StateReposDir:
+			switch msg.State {
+			case domain.StateMain:
 				cmds = append(cmds, m.showMainOrReposDir())
-
-			case domain.StateConfirmDelete:
-				repo, ok := m.main.List.SelectedItem().(domain.Repo)
-				if !m.cfg.Behavior.ConfirmDelete {
-					m.state = domain.StateMain
-					m.active = &m.main
-					if ok {
-						cmds = append(cmds, commands.DeleteRepoCmd(repo.Path, repo.AbsPath))
-					}
-					break
-				}
-				m.confirmDelete = *confirm.New()
-				if ok {
-					m.confirmDelete.RepoPath = repo.Path
-					m.confirmDelete.AbsPath = repo.AbsPath
-				}
-				m.active = &m.confirmDelete
-
 			case domain.StateCloneRepo:
-				m.clonerepos = *clonerepos.New()
-				m.active = &m.clonerepos
-
+				cmds = append(cmds, m.show(msg.State, clonerepos.New()))
 			case domain.StateSettings:
-				m.settingsModel = settings.New(m.cfg)
-				m.active = m.settingsModel
-				cmds = append(cmds, m.settingsModel.Init())
-
-			case domain.StateRepoSettings:
-				// m.repoSettings is built in the OpenRepoSettings handler.
-				if m.repoSettings != nil {
-					m.active = m.repoSettings
-					cmds = append(cmds, m.repoSettings.Init())
-				}
-
+				cmds = append(cmds, m.show(msg.State, settings.New(m.cfg)))
 			case domain.StateKeybinds:
-				m.keybinds = keybinds.New(m.cfg, m.main.ReservedKeys())
-				m.active = m.keybinds
+				cmds = append(cmds, m.show(msg.State, keybinds.New(m.cfg, m.main.ReservedKeys())))
 			}
 
-			// Re-broadcast the window size so the newly-active screen lays out at
-			// the current dimensions — the repo list is built at size 0 behind the
-			// splash and would otherwise stay unsized until the next real resize.
-			if constants.WindowSize.Width > 0 {
-				sz := constants.WindowSize
-				cmds = append(cmds, func() tea.Msg { return sz })
+		case events.DeleteRequested:
+			if m.cfg.Behavior.ConfirmDelete {
+				cmds = append(cmds, m.show(domain.StateConfirmDelete, confirm.New(msg.Repo)))
+			} else {
+				cmds = append(cmds, commands.DeleteRepoCmd(msg.Repo.Path, msg.Repo.AbsPath))
 			}
 
 		case events.StartRepoClone:
@@ -225,8 +176,7 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, commands.RunKeybindCmd(msg.Keybind, msg.Dir))
 
 		case events.OpenRepoSettings:
-			m.repoSettings = reposettings.New(msg.Key)
-			cmds = append(cmds, commands.SetState(domain.StateRepoSettings))
+			cmds = append(cmds, m.show(domain.StateRepoSettings, reposettings.New(msg.Key)))
 
 		case events.RepoDeleted:
 			if msg.Err != nil {
@@ -299,21 +249,26 @@ func (m *ModelManager) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	var cmd tea.Cmd
-	if isPullProgress(msg) {
+	if m.active != tea.Model(&m.main) && !isInput(msg) {
 		_, cmd = m.main.Update(msg)
-	} else {
-		m.active, cmd = m.active.Update(msg)
+		cmds = append(cmds, cmd)
 	}
-	cmds = append(cmds, cmd)
-	return m, tea.Batch(cmds...)
+	m.active, cmd = m.active.Update(msg)
+	return m, tea.Batch(append(cmds, cmd)...)
 }
 
-// isPullProgress reports whether msg drives the repo list's pull-all progress.
-// Those always go to the repo list, so a pull keeps going while another
-// screen is open.
-func isPullProgress(msg tea.Msg) bool {
+// show makes screen the active one.
+func (m *ModelManager) show(state domain.SessionState, screen tea.Model) tea.Cmd {
+	m.state, m.active = state, screen
+	return screen.Init()
+}
+
+// isInput reports whether msg is typed or pasted by the user, which only the
+// active screen may see. Everything else also reaches the repo list, which
+// outlives the other screens: a resize, pull-all progress, a filter result.
+func isInput(msg tea.Msg) bool {
 	switch msg.(type) {
-	case events.PullAllStarted, events.PullResult, events.PullAllDrained, spinner.TickMsg:
+	case tea.KeyMsg, tea.PasteMsg:
 		return true
 	}
 	return false

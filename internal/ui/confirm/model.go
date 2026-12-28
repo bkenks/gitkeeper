@@ -18,13 +18,14 @@ const (
 )
 
 type Model struct {
-	RepoPath string // display path (repo key)
-	AbsPath  string // on-disk path passed to the delete command
-	cursor   choice
+	repo   domain.Repo
+	cursor choice
 }
 
-func New() *Model {
+// New asks whether to delete repo.
+func New(repo domain.Repo) *Model {
 	return &Model{
+		repo:   repo,
 		cursor: choiceNo, // default to "No" for safety
 	}
 }
@@ -45,12 +46,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = choiceNo
 		case key.Matches(msg, constants.ConfirmKeyMap.Activate):
 			if m.cursor == choiceYes {
-				cmds = append(cmds, commands.DeleteRepoCmd(m.RepoPath, m.AbsPath))
+				cmds = append(cmds, commands.DeleteRepoCmd(m.repo.Path, m.repo.AbsPath))
 			}
 			cmds = append(cmds, commands.SetState(domain.StateMain))
 		case key.Matches(msg, constants.ConfirmKeyMap.Proceed):
 			cmds = append(cmds,
-				commands.DeleteRepoCmd(m.RepoPath, m.AbsPath),
+				commands.DeleteRepoCmd(m.repo.Path, m.repo.AbsPath),
 				commands.SetState(domain.StateMain),
 			)
 		case key.Matches(msg, constants.GlobalKeyMap.Quit):
@@ -74,14 +75,12 @@ func (m *Model) View() tea.View {
 	subtitle := styles.DialogSubtitleStyle.Render(
 		"Are you sure you want to delete this repository?")
 
-	repoPath := styles.DialogRepoPath.Render(m.RepoPath)
+	repoPath := styles.DialogRepoPath.Render(m.repo.Path)
 
 	buttons := m.buttonRow()
 
 	helpKeys := styles.DialogHelpStyle.Render(
-		domain.FormatBindingsInline(
-			constants.ConfirmKeyMap.HelpBinds(constants.Short),
-		),
+		styles.Help.ShortHelpView(constants.ConfirmKeyMap.ShortHelp()),
 	)
 
 	content := lipgloss.JoinVertical(

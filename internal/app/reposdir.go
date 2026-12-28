@@ -15,16 +15,10 @@ import (
 // showMainOrReposDir opens the repo list, or the repo directory prompt in its
 // place while the repo directory is unset or missing.
 func (m *ModelManager) showMainOrReposDir() tea.Cmd {
-	problem := m.cfg.ValidateRepoRoot()
-	if problem == nil {
-		m.state = domain.StateMain
-		m.active = &m.main
-		return nil
+	if problem := m.cfg.ValidateRepoRoot(); problem != nil {
+		return m.show(domain.StateReposDir, reposdir.New(m.cfg, problem))
 	}
-	m.state = domain.StateReposDir
-	m.reposDir = reposdir.New(m.cfg, problem)
-	m.active = m.reposDir
-	return m.reposDir.Init()
+	return m.show(domain.StateMain, &m.main)
 }
 
 // applyReposDir creates and saves the chosen repo directory, then scans it and

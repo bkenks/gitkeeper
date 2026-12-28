@@ -5,31 +5,6 @@ import (
 )
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// Helpers
-
-type HelpType int
-
-const (
-	Short HelpType = iota
-	Full
-)
-
-func SetOnHelpType(helpType HelpType, bind key.Binding, shortHelp string, fullHelp string) key.Binding {
-	bindWithHelp := bind
-
-	switch helpType {
-	case Short:
-		bindWithHelp.SetHelp(bind.Help().Key, shortHelp)
-	case Full:
-		bindWithHelp.SetHelp(bind.Help().Key, fullHelp)
-	}
-	return bindWithHelp
-}
-
-// End "Helpers"
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Global Key Map
 
 type globalKeyMap struct {
@@ -123,7 +98,7 @@ var RepoListKeyMap = repoListKeyMap{
 // it in the always-visible help bar; every command shows in the full help.
 type RepoListCommand struct {
 	Binding     key.Binding
-	Short, Full string
+	Full        string
 	InShortHelp bool
 }
 
@@ -131,18 +106,18 @@ type RepoListCommand struct {
 // help bars, the --help text and the custom-keybind clash check derive from.
 func (k repoListKeyMap) Commands() []RepoListCommand {
 	return []RepoListCommand{
-		{k.Settings, "settings", "open settings", true},
-		{k.Keybinds, "keybinds", "manage custom keybinds", true},
-		{k.RepoConfig, "repo settings", "open repo settings", true},
-		{k.Shell, "shell", "shell in repo dir", false},
-		{k.CopyPath, "copy", "copy path", false},
-		{k.Refresh, "refresh", "refresh list", false},
-		{k.Clone, "clone", "clone new repos", true},
-		{k.PullAll, "pull all", "git pull every repo (skips conflicts)", false},
-		{k.ToggleStats, "git stats", "show/hide branch & change counts", false},
-		{k.CycleSort, "sort", "cycle sort order", false},
-		{k.Delete, "delete", "delete repo", false},
-		{k.Quit, "quit", "quit", false},
+		{k.Settings, "open settings", true},
+		{k.Keybinds, "manage custom keybinds", true},
+		{k.RepoConfig, "open repo settings", true},
+		{k.Shell, "shell in repo dir", false},
+		{k.CopyPath, "copy path", false},
+		{k.Refresh, "refresh list", false},
+		{k.Clone, "clone new repos", true},
+		{k.PullAll, "git pull every repo (skips conflicts)", false},
+		{k.ToggleStats, "show/hide branch & change counts", false},
+		{k.CycleSort, "cycle sort order", false},
+		{k.Delete, "delete repo", false},
+		{k.Quit, "quit", false},
 	}
 }
 
@@ -156,17 +131,24 @@ func (k repoListKeyMap) All() []key.Binding {
 	return binds
 }
 
-// HelpBinds returns the bindings for the short help bar or the full help,
-// labelled for that view.
-func (k repoListKeyMap) HelpBinds(helpType HelpType) func() []key.Binding {
+// ShortHelp returns the bindings in the always-visible help bar.
+func (k repoListKeyMap) ShortHelp() []key.Binding {
 	var binds []key.Binding
 	for _, c := range k.Commands() {
-		if helpType == Short && !c.InShortHelp {
-			continue
+		if c.InShortHelp {
+			binds = append(binds, c.Binding)
 		}
-		binds = append(binds, SetOnHelpType(helpType, c.Binding, c.Short, c.Full))
 	}
-	return func() []key.Binding { return binds }
+	return binds
+}
+
+// FullHelp returns every binding, labelled with its full help text.
+func (k repoListKeyMap) FullHelp() []key.Binding {
+	binds := k.All()
+	for i, c := range k.Commands() {
+		binds[i].SetHelp(c.Binding.Help().Key, c.Full)
+	}
+	return binds
 }
 
 // End "Repo List Key Map"
@@ -211,14 +193,8 @@ var ConfirmKeyMap = confirmKeyMap{
 	),
 }
 
-func (k confirmKeyMap) HelpBinds(helpType HelpType) func() []key.Binding {
-	bindsWithHelp := []key.Binding{
-		SetOnHelpType(helpType, ConfirmKeyMap.Move, "select", "select yes/no"),
-		SetOnHelpType(helpType, ConfirmKeyMap.Activate, "confirm", "confirm selection"),
-		SetOnHelpType(helpType, ConfirmKeyMap.Exit, "back", "back to menu"),
-		SetOnHelpType(helpType, GlobalKeyMap.Quit, "quit", "quit"),
-	}
-	return func() []key.Binding { return bindsWithHelp }
+func (k confirmKeyMap) ShortHelp() []key.Binding {
+	return []key.Binding{k.Move, k.Activate, k.Exit, GlobalKeyMap.Quit}
 }
 
 // End "Confirm Key Map"
@@ -244,12 +220,8 @@ var CloneRepoKeyMap = cloneRepoKeyMap{
 	),
 }
 
-func (k cloneRepoKeyMap) HelpBinds(helpType HelpType) func() []key.Binding {
-	bindsWithHelp := []key.Binding{
-		SetOnHelpType(helpType, CloneRepoKeyMap.Proceed, "proceed", "proceed with cloning"),
-		SetOnHelpType(helpType, CloneRepoKeyMap.Exit, "back", "back to menu"),
-	}
-	return func() []key.Binding { return bindsWithHelp }
+func (k cloneRepoKeyMap) ShortHelp() []key.Binding {
+	return []key.Binding{k.Proceed, k.Exit}
 }
 
 // End "Clone Repo Key Map"

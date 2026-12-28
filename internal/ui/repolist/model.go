@@ -50,8 +50,8 @@ func New() *Model {
 	)
 	newList.Title = listTitle()
 	newList.KeyMap.Quit = constants.ListQuit
-	newList.AdditionalShortHelpKeys = constants.RepoListKeyMap.HelpBinds(constants.Short)
-	newList.AdditionalFullHelpKeys = constants.RepoListKeyMap.HelpBinds(constants.Full)
+	newList.AdditionalShortHelpKeys = constants.RepoListKeyMap.ShortHelp
+	newList.AdditionalFullHelpKeys = constants.RepoListKeyMap.FullHelp
 
 	sp := spinner.New(spinner.WithSpinner(spinner.Dot))
 	sp.Style = lipgloss.NewStyle().Foreground(styles.MainText)
@@ -153,10 +153,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (bool, []tea.Cmd) {
 		cmds = append(cmds, commands.SetState(domain.StateCloneRepo))
 
 	case key.Matches(msg, constants.RepoListKeyMap.Delete):
-		if ConvertToRepoType(m.List.SelectedItem()).AbsPath == "" {
+		repo := ConvertToRepoType(m.List.SelectedItem())
+		if repo.AbsPath == "" {
 			break
 		}
-		cmds = append(cmds, commands.SetState(domain.StateConfirmDelete))
+		cmds = append(cmds, func() tea.Msg { return events.DeleteRequested{Repo: repo} })
 
 	case key.Matches(msg, constants.RepoListKeyMap.Settings):
 		cmds = append(cmds, commands.SetState(domain.StateSettings))

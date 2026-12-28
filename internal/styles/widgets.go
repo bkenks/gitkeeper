@@ -56,6 +56,7 @@ func StyleList(l *list.Model) {
 	l.Paginator.ActiveDot = s.ActivePaginationDot.String()
 	l.Paginator.InactiveDot = s.InactivePaginationDot.String()
 	l.Help = Help
+	l.Help.SetWidth(l.Width())
 }
 
 // NewProgress returns a progress bar that blends from the main color to the

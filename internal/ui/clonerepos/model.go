@@ -83,7 +83,7 @@ func footerView() string {
 	// MenuHelpStyle's top margin separates the help line on other screens;
 	// this screen keeps the footer flush so the textarea gets the row.
 	return styles.MenuHelpStyle.Margin(0, 0, 0, 2).Render(
-		domain.FormatBindingsInline(constants.CloneRepoKeyMap.HelpBinds(constants.Short)))
+		styles.Help.ShortHelpView(constants.CloneRepoKeyMap.ShortHelp()))
 }
 
 func sizeBuffer() (w, h int) {
