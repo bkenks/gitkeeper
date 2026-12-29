@@ -8,3 +8,6 @@ jobs:
     uses: ktb-soft/workflows/.github/workflows/go-publish.yml@main
     permissions:
       contents: write
+    with:
+      # Replaces the workflow's default flags, so -s -w has to be repeated.
+      ldflags: -s -w -X main.buildVersion=${{ github.ref_name }}
